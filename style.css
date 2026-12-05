@@ -81,8 +81,12 @@ video { width: 100%; display: block; transform: scaleX(-1); opacity: .7; }
 #count { display: flex; flex-direction: column; align-items: flex-end; gap: 9px; }
 .leaf-total { font-size: 25px; }
 .leaf-slots { display: flex; gap: 5px; }
-.leaf-slots i { display: block; width: 7px; height: 11px; border: 1px solid #d8bb7c; border-radius: 80% 0 80% 0; background: #2f535b; opacity: .75; }
-.leaf-slots i.found { background: #f0cb81; box-shadow: 0 0 5px #f1c57877; opacity: 1; }
+.leaf-slots i { display: block; width: 7px; height: 11px; border: 1px solid #ffffff; border-radius: 80% 0 80% 0; background: transparent; opacity: .75; }
+.leaf-slots i.found { background: #ffffff; box-shadow: 0 0 5px #ffffff77; opacity: 1; }
 #count.collected { animation: collect-pulse .65s ease-out; }
-@keyframes collect-pulse { 25% { filter: drop-shadow(0 0 7px #ecc27c); transform: scale(1.06); } }
+@keyframes collect-pulse { 25% { filter: drop-shadow(0 0 7px #ffffff); transform: scale(1.06); } }
 @media (max-width: 600px) { .load-track { width: 64vw; } }
+/* Separate targets and breathing room reduce gesture cross-selection. */
+#menu nav { margin-top: 3vh; gap: clamp(24px, 4.5vh, 52px); }
+#menu button { min-height: 44px; padding: 7px 28px; }
+@media (max-height: 550px) { #menu { padding-top: 16vh; } #menu nav { gap: 12px; } }

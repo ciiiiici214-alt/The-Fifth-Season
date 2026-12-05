@@ -39,5 +39,26 @@
       return false;
     }
   }
-  root.FifthSeasonInput = { ClockwiseRing, PinchConfirm };
+  class FistToOpen {
+    constructor() { this.reset(); }
+    reset() { this.fistSince = null; this.openSince = null; this.armedAt = null; this.latched = false; }
+    update(pose, now) {
+      if (!pose) { this.reset(); return false; }
+      if (this.latched) return false;
+      if (this.armedAt !== null && now - this.armedAt > 2500) this.reset();
+      if (pose === 'fist') {
+        this.openSince = null;
+        if (this.fistSince === null) this.fistSince = now;
+        if (now - this.fistSince >= 200) this.armedAt = now;
+      } else {
+        this.fistSince = null;
+        if (pose === 'open' && this.armedAt !== null) {
+          if (this.openSince === null) this.openSince = now;
+          if (now - this.openSince >= 200) { this.latched = true; return true; }
+        } else this.openSince = null;
+      }
+      return false;
+    }
+  }
+  root.FifthSeasonInput = { ClockwiseRing, PinchConfirm, FistToOpen };
 })(globalThis);

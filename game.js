@@ -38,6 +38,7 @@
   let lastAdvance = 0;
   const ring = new globalThis.FifthSeasonInput.ClockwiseRing();
   const pinch = new globalThis.FifthSeasonInput.PinchConfirm();
+  const storyGesture = new globalThis.FifthSeasonInput.FistToOpen();
   const menuButtons = [...document.querySelectorAll('[data-action]')];
   let selectedOption = null;
   let selectedAt = 0;
@@ -51,6 +52,10 @@
   let pinchLockAt = 0;
   let characterStride = 0;
   let lastDrawnRingProgress = -1;
+  let movement = 0;
+  let hoverCandidate = null;
+  let hoverSince = 0;
+  let handMissingSince = 0;
   let lastMetrics = 0;
   let averageRenderMs = 0;
   const SAVE_KEY = 'the-fifth-season-save-v1';
@@ -119,6 +124,7 @@
     fade = next === 'loading' ? 0 : 1;
     keys.clear();
     handDirection = 0;
+    movement = 0; hoverCandidate = null;
     swipeOrigin = null;
     game.dataset.scene = next;
     for (const name of ['portal', 'menu', 'loading', 'title', 'story', 'tutorial', 'mission', 'ending']) {
@@ -130,7 +136,7 @@
     $('#touch').hidden = next !== 'playing';
     $('#finger-light').hidden = true;
     $('#second-light').hidden = true;
-    ring.release(); pinch.reset(); pinchLock = null; pointer = null;
+    ring.release(); pinch.reset(); storyGesture.reset(); pinchLock = null; pointer = null;
     particles.length = 0;
     selectedOption = null;
     menuButtons.forEach(option => option.classList.remove('selected'));
@@ -174,15 +180,29 @@
   function drawTraveler(c, x, y, scale, moving, facing, light = false) {
     if (backgrounds.characters) {
       const image = backgrounds.characters;
-      const pose = moving ? Math.floor(characterStride / 18) % 2 : 0;
+      const pose = moving ? 1 : 0;
       const frames = [[175, 58, 335, 571], [647, 67, 410, 562]];
       const [sx, sy, sw, sh] = frames[pose];
       const h = 92 * scale;
       const w = h * sw / sh;
       c.save(); c.translate(x, y); c.scale(facing, 1);
+      c.filter = 'grayscale(1)';
       const bob = moving && !reducedMotion ? Math.sin(characterStride / 8) * 1.2 : 0;
       c.translate(0, bob);
-      c.drawImage(image, sx, sy, sw, sh, -w * .64, -h, w, h);
+      if (moving && !reducedMotion) {
+        // Animate a single aligned pose continuously; never alternate idle/walk
+        // silhouettes every few frames (the cause of the visible stutter).
+        const unit = h / sh, phase = characterStride / 27;
+        for (const [lx, lw, sign] of [[780, 150, 1], [930, 127, -1]]) {
+          c.save();
+          const hipX = -w * .64 + (lx + lw * .5 - sx) * unit;
+          c.translate(hipX, -h + 400 * unit);
+          c.rotate(Math.sin(phase) * .22 * sign);
+          c.drawImage(image, lx, 467, lw, 162, -lw * unit * .5, 0, lw * unit, 162 * unit);
+          c.restore();
+        }
+        c.drawImage(image, sx, sy, sw, 410, -w * .64, -h, w, 410 * unit);
+      } else c.drawImage(image, sx, sy, sw, sh, -w * .64, -h, w, h);
       c.restore();
       return;
     }
@@ -232,10 +252,12 @@
   function drawCat(c, x, y, moving = true, facing = 1, scale = 1) {
     if (backgrounds.characters) {
       const image = backgrounds.characters;
-      const frame = moving ? 1 + Math.floor(characterStride / 15) % 2 : 0;
+      const frame = moving ? 1 : 0;
       const [sx, sy, sw, sh] = [[235, 643, 270, 244], [700, 631, 320, 258], [1185, 628, 350, 261]][frame];
       const h = 35 * scale, w = h * sw / sh;
       c.save(); c.translate(x, y); c.scale(facing, 1);
+      c.filter = 'grayscale(1)';
+      if (moving && !reducedMotion) c.translate(0, Math.sin(characterStride / 22) * 1.3);
       c.drawImage(image, sx, sy, sw, sh, -w * .5, -h, w, h);
       c.restore();
       return;
@@ -324,6 +346,23 @@
       cached.menu = plate;
     }
     ctx.drawImage(cached.menu, 0, 0, width, height);
+    // The light is clipped to the sky above the original mountain silhouette.
+    const scale = Math.max(width / image.width, height / image.height);
+    const ox = (width - image.width * scale) / 2, oy = (height - image.height * scale) / 2;
+    const rise = reducedMotion ? 1 : Math.min(1, sceneAge / 28);
+    const ease = rise * rise * (3 - 2 * rise);
+    const px = n => ox + image.width * scale * n;
+    const py = n => oy + image.height * scale * n;
+    ctx.save(); ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(width, py(.44));
+    for (const [x, y] of [[1,.44],[.88,.30],[.80,.22],[.70,.31],[.61,.27],[.53,.14],[.51,.17],[.484,.14],[.40,.29],[.30,.37],[.18,.29],[0,.38]]) ctx.lineTo(px(x),py(y));
+    ctx.closePath(); ctx.clip();
+    const sunX = px(.515), sunY = py(.245 - ease * .15), radius = image.height * scale * .043;
+    const halo = ctx.createRadialGradient(sunX,sunY,0,sunX,sunY,radius*4);
+    halo.addColorStop(0,'#ffffffbb'); halo.addColorStop(.35,'#fff9e873'); halo.addColorStop(1,'#fff9e800');
+    ctx.fillStyle=halo; ctx.fillRect(sunX-radius*4,sunY-radius*4,radius*8,radius*8);
+    ctx.fillStyle='#fffff0'; ctx.globalAlpha=.65; ctx.beginPath(); ctx.arc(sunX,sunY,radius,0,Math.PI*2); ctx.fill(); ctx.restore();
+    game.dataset.sunrise = ease.toFixed(3);
   }
   function moveLight(element, x, y) {
     element.hidden = false;
@@ -339,7 +378,11 @@
         const rect = button.getBoundingClientRect();
         return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
       });
-      if (target) chooseOption(target);
+      if (target && stream) {
+        if (hoverCandidate !== target) { hoverCandidate = target; hoverSince = now; selectedOption = null; menuButtons.forEach(b=>b.classList.remove('selected')); }
+        if (now - hoverSince >= 600) chooseOption(target);
+      } else if (target) chooseOption(target);
+      else if (stream) { hoverCandidate = null; }
       else if (now - selectedAt > 1000) {
         selectedOption = null;
         menuButtons.forEach(button => button.classList.remove('selected'));
@@ -371,12 +414,12 @@
       const glowCanvas = document.createElement('canvas'); glowCanvas.width = glowCanvas.height = 64;
       const gc = glowCanvas.getContext('2d');
       const glow = gc.createRadialGradient(32, 32, 2, 32, 32, 32);
-      glow.addColorStop(0, '#e6bd6d99'); glow.addColorStop(1, '#e6bd6d00');
+      glow.addColorStop(0, '#ffffff99'); glow.addColorStop(1, '#ffffff00');
       gc.fillStyle = glow; gc.fillRect(0, 0, 64, 64); cached.leafGlow = glowCanvas;
     }
     ctx.drawImage(cached.leafGlow, x - 32, y - 32);
     ctx.translate(x, y); ctx.rotate(Math.sin(time + seed) * .15);
-    ctx.fillStyle = '#396667'; ctx.strokeStyle = '#f4c875'; ctx.lineWidth = 1.5;
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(-2, 11);
     ctx.bezierCurveTo(-17, -1, -9, -12, 10, -15);
@@ -421,12 +464,12 @@
         if (ember.x < cameraX - 40 || ember.x > cameraX + view + 40) return;
         if (!collected.has(index)) drawEmber(ember.x, ember.y, index);
       });
-      drawTraveler(ctx, hero.x, hero.y, 1.15, Math.abs(direction()) > 0, hero.face);
+      drawTraveler(ctx, hero.x, hero.y, 1.15, Math.abs(movement) > .02, hero.face);
       drawCat(ctx, companion.x, companion.y, Math.abs(companion.x - hero.x) > 50, hero.face, 1.1);
     }
     for (const particle of particles) {
       ctx.globalAlpha = Math.max(0, 1 - particle.age / .7);
-      ctx.fillStyle = '#e3b768';
+      ctx.fillStyle = '#ffffff';
       ctx.beginPath(); ctx.arc(particle.x, particle.y, 2, 0, Math.PI * 2); ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -444,7 +487,9 @@
     if (scene !== 'playing') return;
     const move = direction();
     if (move) hero.face = move;
-    step(hero, move, dt);
+    movement += (move - movement) * (1 - Math.exp(-dt * 16));
+    if (Math.abs(movement) < .005) movement = 0;
+    step(hero, movement, dt);
     level.embers.forEach((ember, index) => {
       if (!collected.has(index) && Math.hypot(hero.x - ember.x, hero.y - 42 - ember.y) < 48) {
         collected.add(index);
@@ -458,7 +503,7 @@
     // These DOM values allow QA to read actual game state without changing it.
     companion.x += (hero.x - hero.face * 55 - companion.x) * (1 - Math.exp(-dt * 4));
     companion.y += (hero.y - companion.y) * (1 - Math.exp(-dt * 7));
-    characterStride += Math.abs(move) * level.speed * dt;
+    characterStride += Math.abs(movement) * level.speed * dt;
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i]; p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt;
       if (p.age > .7) particles.splice(i, 1);
@@ -512,7 +557,7 @@
     requestAnimationFrame(render);
   }
 
-  function clearInput() { keys.clear(); handDirection = 0; swipeOrigin = null; }
+  function clearInput() { keys.clear(); handDirection = 0; swipeOrigin = null; storyGesture.reset(); }
   addEventListener('keydown', (event) => {
     if (event.code === 'Escape') { saveGame(); setScene('menu'); return; }
     if (scene === 'portal') {
@@ -559,6 +604,7 @@
   canvas.addEventListener('pointercancel', () => { draggingRing = false; ring.release(); });
 
   function stopCamera() {
+    storyGesture.reset();
     cameraGeneration++;
     if (stream) stream.getTracks().forEach(track => track.stop());
     stream = null;
@@ -629,16 +675,27 @@
         if (!stream || generation !== cameraGeneration) return;
         const p = hands[0];
         if (!p || document.hidden) {
-          handDirection = 0; handWasPointing = false; swipeOrigin = null;
+          if (!handMissingSince) handMissingSince = now;
+          if (now - handMissingSince > 160 || document.hidden) handDirection = 0;
+          handWasPointing = false; swipeOrigin = null;
           $('#hand-indicator').textContent = '·';
           $('#finger-light').hidden = true; $('#second-light').hidden = true;
           pointer = null; displayedPointer = null;
-          ring.release(); pinch.reset();
+          ring.release(); pinch.reset(); storyGesture.reset();
         } else {
+          handMissingSince = 0;
           const extended = [8, 12, 16, 20].map(tip =>
             Math.hypot(p[tip].x - p[0].x, p[tip].y - p[0].y) >
             Math.hypot(p[tip - 2].x - p[0].x, p[tip - 2].y - p[0].y) * 1.18);
           const open = extended.every(Boolean);
+          if (scene === 'story') {
+            const fist = extended.every(value => !value);
+            const triggered = storyGesture.update(open ? 'open' : fist ? 'fist' : 'other', now);
+            $('#hand-indicator').textContent = fist ? '●' : open ? '✧' : '·';
+            if (triggered && sceneAge >= .65) advance();
+            requestAnimationFrame(detectHands);
+            return;
+          }
           const point = extended[0] && !extended[1] && !extended[2] && !extended[3] && p[8].y < p[6].y;
           const x = 1 - (p[0].x + p[9].x) / 2;
           if (['portal', 'menu'].includes(scene)) {
@@ -667,7 +724,8 @@
                   const rect = option.getBoundingClientRect();
                   return sx >= rect.left && sx <= rect.right && sy >= rect.top && sy <= rect.bottom;
                 });
-                if (button) chooseOption(button);
+                // Only the primary pointer selects; a second hand cannot steal
+                // the target or bypass the hover dwell during confirmation.
               }
             } else $('#second-light').hidden = true;
             if (scene === 'menu' && pinch.update(hands, now)) {
@@ -678,7 +736,8 @@
             requestAnimationFrame(detectHands);
             return;
           }
-          handDirection = open ? (x < .38 ? -1 : x > .62 ? 1 : 0) : 0;
+          handDirection = open ? (x < .35 ? -1 : x > .65 ? 1 :
+            handDirection < 0 && x < .43 ? -1 : handDirection > 0 && x > .57 ? 1 : 0) : 0;
           if (point && !handWasPointing && scene === 'playing') jump(hero);
           handWasPointing = point;
           $('#hand-indicator').textContent = point ? '↑' : handDirection < 0 ? '←' : handDirection > 0 ? '→' : '·';
