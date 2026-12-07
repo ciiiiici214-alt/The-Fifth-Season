@@ -17,4 +17,14 @@ for(const [i,stage] of stages.entries()) {
   assert.ok(player.x>=1230,`Stage ${i+1} exit is reachable`);
 }
 assert.equal(stages.length,5);
+const {world} = globalThis.FifthSeasonSpring;
+const traveler = {x:180,y:728,vy:0,grounded:true};
+for(let frame=0;frame<6000&&traveler.x<world.width-50;frame++) {
+  const support=world.surfaces.filter(([a,b,c,d])=>traveler.x>=a&&traveler.x<=b&&Math.abs(traveler.y-(c+(d-c)*(traveler.x-a)/(b-a)))<5);
+  const edge=Math.max(...support.map(p=>p[1]));
+  if(traveler.grounded&&edge-traveler.x<65){traveler.vy=-750;traveler.grounded=false;}
+  step(traveler,1,1/120,world);
+  assert.ok(traveler.y<1100,'Continuous route stays on the platforms');
+}
+assert.ok(traveler.x>=world.width-50,'One uninterrupted run reaches the final exit');
 console.log('PASS: 5-second text reveal, 10-second transition and five traversable spring stages.');

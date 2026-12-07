@@ -60,5 +60,15 @@
       return false;
     }
   }
-  root.FifthSeasonInput = { ClockwiseRing, PinchConfirm, FistToOpen };
+  function palmDirection(points, previous = 0) {
+    const dx = points[0].x - points[9].x;
+    const dy = points[0].y - points[9].y;
+    const lean = dx / Math.max(.01, Math.hypot(dx, dy));
+    const threshold = .28;
+    if (lean < -threshold || (previous < 0 && lean < -.16)) return -1;
+    if (lean > threshold || (previous > 0 && lean > .16)) return 1;
+    return 0;
+  }
+
+  root.FifthSeasonInput = { ClockwiseRing, PinchConfirm, FistToOpen, palmDirection };
 })(globalThis);

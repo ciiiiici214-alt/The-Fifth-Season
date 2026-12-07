@@ -9,6 +9,7 @@
   const { level, step, jump } = globalThis.FifthSeasonLevel;
   const spring = globalThis.FifthSeasonSpring;
   let springIndex = 0;
+  let springCamera = { x: 0, y: 0 };
   const springCollected = new Set();
   const springPreview = new URLSearchParams(location.search).get('chapter') === 'spring';
   const hero = { x: 450, y: level.ground, vy: 0, grounded: true, face: 1 };
@@ -154,8 +155,10 @@
       springCollected.clear();
     }
     if (next === 'spring-playing') {
-      const stage = spring.stages[springIndex];
-      Object.assign(hero,{x:stage.start[0],y:stage.start[1],vy:0,grounded:true,face:1});
+      const tile = spring.tiles[springIndex];
+      const [x,y] = tile.stage.start;
+      Object.assign(hero,{x:tile.x+x,y:tile.y+y,vy:0,grounded:true,face:1});
+      springCamera = {x: Math.max(0, hero.x - 490), y: hero.y - 690};
       companion.x=hero.x-45; companion.y=hero.y;
       updateCount();
       game.dataset.springStage=String(springIndex+1);
@@ -551,36 +554,54 @@
     globalThis.FifthSeasonSpringFoliage.drawFoliage(ctx, intro, width, height, time);
   }
   function updateSpring(dt) {
-    const stage=spring.stages[springIndex], move=direction();
-    if(!backgrounds[stage.image])return;
+    const move=direction();
+    if(!spring.tiles.every(tile => backgrounds[tile.stage.image]))return;
     if(move)hero.face=move;
     movement+=(move-movement)*(1-Math.exp(-dt*16));
-    spring.step(hero,movement,dt,stage);
+    spring.step(hero,movement,dt,spring.world);
+    springIndex = spring.tileIndex(hero.x);
+    const tile = spring.tiles[springIndex];
     characterStride+=Math.abs(movement)*220*dt;
     companion.x+=(hero.x-hero.face*45-companion.x)*(1-Math.exp(-dt*4));
     companion.y+=(hero.y-companion.y)*(1-Math.exp(-dt*7));
-    if(hero.y>950) { Object.assign(hero,{x:stage.start[0],y:stage.start[1],vy:0,grounded:true}); companion.x=hero.x-45;companion.y=hero.y; }
-    stage.leaves.forEach(([x, y], i) => {
-      const id = `${springIndex}:${i}`;
+    if(hero.y>tile.y+950) {
+      const [x,y] = tile.stage.start;
+      Object.assign(hero,{x:tile.x+x,y:tile.y+y,vy:0,grounded:true});
+      companion.x=hero.x-45;companion.y=hero.y;
+    }
+    spring.worldLeaves.forEach(({x, y, id}) => {
       if (springCollected.has(id) || Math.hypot(hero.x - x, hero.y - 42 - y) >= 48) return;
       springCollected.add(id);
       updateCount();
       saveGame();
     });
-    if(hero.x>1230) {
-      if(springIndex+1<spring.stages.length) { springIndex++;setScene('spring-playing'); }
-      else setScene('ending');
-    }
+    const targetX = Math.max(0, Math.min(spring.world.width - spring.tileWidth, hero.x - 490));
+    springCamera.x += (targetX - springCamera.x) * (1 - Math.exp(-dt * 5));
+    springCamera.y += (Math.max(tile.y - 110, hero.y - 690) - springCamera.y) * (1 - Math.exp(-dt * 3));
+    game.dataset.springStage=String(springIndex+1);
+    if(hero.x>spring.world.width-50) setScene('ending');
     if(time-lastSave>2){saveGame();lastSave=time;}
     game.dataset.playerX=hero.x.toFixed(1);game.dataset.playerY=hero.y.toFixed(1);
   }
   function drawSpring() {
-    drawSpringPlate(backgrounds[spring.stages[springIndex].image],false);
-    ctx.save();ctx.scale(width/1280,height/832);
-    spring.stages[springIndex].leaves.forEach(([x,y],i)=>{if(!springCollected.has(`${springIndex}:${i}`))drawEmber(x,y,i);});
+    const art = globalThis.FifthSeasonSpringFoliage;
+    ctx.save(); ctx.scale(width/spring.tileWidth,height/spring.tileHeight);
+    ctx.translate(-springCamera.x,-springCamera.y);
+    for (const [index,tile] of spring.tiles.entries()) {
+      if(tile.x+spring.tileWidth<springCamera.x || tile.x>springCamera.x+spring.tileWidth)continue;
+      const image = backgrounds[tile.stage.image];
+      if(!image)continue;
+      art.drawLandscape(ctx,image,tile.x,tile.y,spring.tileWidth,spring.tileHeight);
+      art.drawLilies(ctx,index,tile.x,tile.y,time,reducedMotion);
+    }
+    spring.worldLeaves.forEach(({x,y,id},i)=>{
+      if(x>=springCamera.x-40&&x<=springCamera.x+spring.tileWidth+40&&!springCollected.has(id))drawEmber(x,y,i);
+    });
     drawTraveler(ctx,hero.x,hero.y,1.05,Math.abs(movement)>.02,hero.face);
     drawCat(ctx,companion.x,companion.y,Math.abs(movement)>.02,hero.face,1.1);
     ctx.restore();
+    if (!reducedMotion) art.drawFoliage(ctx, false, width, height, time);
+    art.drawLight(ctx,width,height,reducedMotion ? 0 : time);
     $('#spring-stage-title').hidden=!(springIndex===2&&sceneAge>=5);
   }
   function jumpCharacter() {
@@ -614,14 +635,24 @@
       drawSpringPlate(backgrounds.spring1,true);
       const status=spring.timeline(sceneAge);
       $('#spring-intro').classList.toggle('text-visible',status.textVisible);
-      if(status.finished&&backgrounds.spring2)setScene('spring-playing');
+      if(status.finished&&spring.tiles.every(tile => backgrounds[tile.stage.image]))setScene('spring-playing');
     }
-    else if (scene === 'spring-playing') {updateSpring(dt);if(scene==='spring-playing')drawSpring();}
+    else if (scene === 'spring-playing') {
+      accumulator += dt;
+      while (accumulator >= 1 / 120 && scene === 'spring-playing') {
+        updateSpring(1 / 120);
+        accumulator -= 1 / 120;
+      }
+      if(scene==='spring-playing')drawSpring();
+    }
     else if (scene !== 'ending') {
       accumulator += dt;
       // Fixed physics steps keep jumping consistent at different frame rates.
       while (accumulator >= 1 / 120) { update(1 / 120); accumulator -= 1 / 120; }
-      if (scene !== 'ending') drawForest();
+      if (scene !== 'ending') {
+        drawForest();
+        globalThis.FifthSeasonSpringFoliage.drawLight(ctx,width,height,reducedMotion ? 0 : time,true);
+      }
     }
     if (fade > 0) {
       fade = Math.max(0, fade - dt * .9);
@@ -768,10 +799,10 @@
             Math.hypot(p[tip].x - p[0].x, p[tip].y - p[0].y) >
             Math.hypot(p[tip - 2].x - p[0].x, p[tip - 2].y - p[0].y) * 1.18);
           const open = extended.every(Boolean);
-          if (scene === 'story') {
+          if (scene === 'story' || scene === 'tutorial') {
             const fist = extended.every(value => !value);
             const triggered = storyGesture.update(open ? 'open' : fist ? 'fist' : 'other', now);
-            $('#hand-indicator').textContent = fist ? '●' : open ? '✧' : '·';
+            $('#hand-indicator').textContent = fist || open ? '→' : '·';
             if (triggered && sceneAge >= .65) advance();
             requestAnimationFrame(detectHands);
             return;
@@ -816,8 +847,7 @@
             requestAnimationFrame(detectHands);
             return;
           }
-          handDirection = open ? (x < .35 ? -1 : x > .65 ? 1 :
-            handDirection < 0 && x < .43 ? -1 : handDirection > 0 && x > .57 ? 1 : 0) : 0;
+          handDirection = open ? globalThis.FifthSeasonInput.palmDirection(p, handDirection) : 0;
           if (point && !handWasPointing && ['playing','spring-playing'].includes(scene)) jumpCharacter();
           handWasPointing = point;
           $('#hand-indicator').textContent = point ? '↑' : handDirection < 0 ? '←' : handDirection > 0 ? '→' : '·';

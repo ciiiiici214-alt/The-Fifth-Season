@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import '../js/interaction.js';
 const { ClockwiseRing, PinchConfirm } = globalThis.FifthSeasonInput;
+const { palmDirection } = globalThis.FifthSeasonInput;
+for (const x of [.2, .5, .8]) {
+  const hand = [];
+  hand[0] = { x, y: .6 };
+  hand[9] = { x, y: .4 };
+  assert.equal(palmDirection(hand), 0);
+  hand[9].x = x + .1;
+  assert.equal(palmDirection(hand), -1);
+  hand[9].x = x - .1;
+  assert.equal(palmDirection(hand), 1);
+}
 const ring = new ClockwiseRing();
 let completed = false;
 for (let i = 0; i <= 80; i++) {

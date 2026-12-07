@@ -36,7 +36,6 @@ h1, p { font-weight: 400; margin: 0; }
 #camera[data-error="true"] { color: #ad6868; }
 #camera-panel { position: absolute; bottom: 12%; right: 4%; width: 160px; border: 1px solid #ffffff40; background: #111b; }
 video { width: 100%; display: block; transform: scaleX(-1); opacity: .7; }
-.center-zone { position: absolute; inset: 0 38%; border-inline: 1px dashed #fff6; pointer-events: none; }
 #close-camera { position: absolute; top: 0; right: 0; padding: 0 6px; font: 22px serif; }
 #hand-indicator { position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font: 18px serif; }
 #ending { animation: fade-in 2s both; flex-direction: column; gap: 30px; }
