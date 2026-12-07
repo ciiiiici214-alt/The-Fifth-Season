@@ -7,6 +7,10 @@
   const canvas = $('#world');
   const ctx = canvas.getContext('2d');
   const { level, step, jump } = globalThis.FifthSeasonLevel;
+  const spring = globalThis.FifthSeasonSpring;
+  let springIndex = 0;
+  const springCollected = new Set();
+  const springPreview = new URLSearchParams(location.search).get('chapter') === 'spring';
   const hero = { x: 450, y: level.ground, vy: 0, grounded: true, face: 1 };
   const keys = new Set();
   const collected = new Set();
@@ -63,14 +67,16 @@
   function readSave() {
     try {
       const save = JSON.parse(localStorage.getItem(SAVE_KEY));
-      if (!save || !['story', 'tutorial', 'mission', 'playing'].includes(save.scene)) return null;
+      if (!save || !['story', 'tutorial', 'mission', 'playing', 'spring-intro', 'spring-playing'].includes(save.scene)) return null;
+      if (save.scene === 'spring-playing' && (!Number.isInteger(save.springIndex) || save.springIndex < 0 || save.springIndex >= spring.stages.length || !Number.isFinite(save.x))) return null;
       if (save.scene === 'playing' && (!Number.isFinite(save.x) || !Array.isArray(save.collected))) return null;
       return save;
     } catch { return null; }
   }
   function saveGame() {
-    if (!['story', 'tutorial', 'mission', 'playing'].includes(scene)) return;
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ scene, x: hero.x, collected: [...collected] })); } catch { /* Private mode can disable storage. */ }
+    if(springPreview)return; // Preview must not overwrite the player's save.
+    if (!['story', 'tutorial', 'mission', 'playing', 'spring-intro', 'spring-playing'].includes(scene)) return;
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ scene, x: hero.x, springIndex, collected: [...collected], springCollected: [...springCollected] })); } catch { /* Private mode can disable storage. */ }
   }
   function chooseOption(button) {
     if (!button || button.disabled) return;
@@ -81,12 +87,19 @@
   function activateOption(button) {
     if (scene !== 'menu' || !button || button.disabled) return;
     if (button.dataset.action === 'new') {
-      try { localStorage.removeItem(SAVE_KEY); } catch { /* Optional storage. */ }
+      if (!springPreview) try { localStorage.removeItem(SAVE_KEY); } catch { /* Optional storage. */ }
       setScene('loading');
       progress = 0;
     } else if (button.dataset.action === 'continue') {
       const save = readSave();
       if (!save) return;
+      if (save.scene === 'spring-playing') springIndex = save.springIndex;
+      if (save.scene === 'spring-playing') {
+        springCollected.clear();
+        if (Array.isArray(save.springCollected)) for (const id of save.springCollected) {
+          if (spring.leafIds.includes(id)) springCollected.add(id);
+        }
+      }
       setScene(save.scene);
       if (save.scene === 'playing') {
         hero.x = Math.max(30, Math.min(level.width - 30, save.x));
@@ -127,13 +140,26 @@
     movement = 0; hoverCandidate = null;
     swipeOrigin = null;
     game.dataset.scene = next;
-    for (const name of ['portal', 'menu', 'loading', 'title', 'story', 'tutorial', 'mission', 'ending']) {
+    for (const name of ['portal', 'menu', 'loading', 'title', 'story', 'tutorial', 'mission', 'ending', 'spring-intro']) {
       $('#' + name).hidden = name !== next;
     }
     $('#next').hidden = !['story', 'tutorial', 'mission'].includes(next);
     $('#camera').hidden = ['loading', 'title', 'ending'].includes(next);
-    $('#count').hidden = next !== 'playing';
-    $('#touch').hidden = next !== 'playing';
+    $('#count').hidden = !['playing', 'spring-playing'].includes(next);
+    $('#touch').hidden = !['playing', 'spring-playing'].includes(next);
+    $('#spring-stage-title').hidden = true;
+    if (next === 'spring-intro') {
+      $('#spring-intro').classList.remove('text-visible');
+      springIndex = 0;
+      springCollected.clear();
+    }
+    if (next === 'spring-playing') {
+      const stage = spring.stages[springIndex];
+      Object.assign(hero,{x:stage.start[0],y:stage.start[1],vy:0,grounded:true,face:1});
+      companion.x=hero.x-45; companion.y=hero.y;
+      updateCount();
+      game.dataset.springStage=String(springIndex+1);
+    }
     $('#finger-light').hidden = true;
     $('#second-light').hidden = true;
     ring.release(); pinch.reset(); storyGesture.reset(); pinchLock = null; pointer = null;
@@ -186,7 +212,7 @@
       const h = 92 * scale;
       const w = h * sw / sh;
       c.save(); c.translate(x, y); c.scale(facing, 1);
-      c.filter = 'grayscale(1)';
+      c.filter = scene === 'spring-playing' ? 'sepia(.26) hue-rotate(15deg) saturate(.78)' : 'grayscale(1)';
       const bob = moving && !reducedMotion ? Math.sin(characterStride / 8) * 1.2 : 0;
       c.translate(0, bob);
       if (moving && !reducedMotion) {
@@ -256,7 +282,7 @@
       const [sx, sy, sw, sh] = [[235, 643, 270, 244], [700, 631, 320, 258], [1185, 628, 350, 261]][frame];
       const h = 35 * scale, w = h * sw / sh;
       c.save(); c.translate(x, y); c.scale(facing, 1);
-      c.filter = 'grayscale(1)';
+      c.filter = scene === 'spring-playing' ? 'sepia(.18) hue-rotate(12deg)' : 'grayscale(1)';
       if (moving && !reducedMotion) c.translate(0, Math.sin(characterStride / 22) * 1.3);
       c.drawImage(image, sx, sy, sw, sh, -w * .5, -h, w, h);
       c.restore();
@@ -390,7 +416,10 @@
     }
   }
   function updateCount() {
-    $('#count').innerHTML = `<span class="leaf-total">${collected.size} / ${level.embers.length}</span><span class="leaf-slots" aria-hidden="true">${level.embers.map((_, i) => `<i class="${collected.has(i) ? 'found' : ''}"></i>`).join('')}</span>`;
+    const inSpring = scene === 'spring-playing';
+    const leaves = inSpring ? spring.leafIds : level.embers.map((_, index) => index);
+    const picked = inSpring ? springCollected : collected;
+    $('#count').innerHTML = `<span class="leaf-total">${picked.size} / ${leaves.length}</span><span class="leaf-slots" aria-hidden="true">${leaves.map(id => `<i class="${picked.has(id) ? 'found' : ''}"></i>`).join('')}</span>`;
   }
   function collectibleBurst(x, y) {
     for (let i = 0; i < 9; i++) {
@@ -499,7 +528,7 @@
     const visible = width / (height / 800);
     const target = Math.max(0, Math.min(level.width - visible, hero.x - visible * .395));
     cameraX += (target - cameraX) * Math.min(1, dt * 5);
-    if (collected.size === 10 && hero.x > 4900) setScene('ending');
+    if (collected.size === 10 && hero.x > 4900) setScene('spring-intro');
     // These DOM values allow QA to read actual game state without changing it.
     companion.x += (hero.x - hero.face * 55 - companion.x) * (1 - Math.exp(-dt * 4));
     companion.y += (hero.y - companion.y) * (1 - Math.exp(-dt * 7));
@@ -515,6 +544,49 @@
     if (time - lastSave > 2) { saveGame(); lastSave = time; }
   }
 
+  function drawSpringPlate(image, intro) {
+    if (!image) return;
+    ctx.drawImage(image,0,0,width,height);
+    if (reducedMotion) return;
+    globalThis.FifthSeasonSpringFoliage.drawFoliage(ctx, intro, width, height, time);
+  }
+  function updateSpring(dt) {
+    const stage=spring.stages[springIndex], move=direction();
+    if(!backgrounds[stage.image])return;
+    if(move)hero.face=move;
+    movement+=(move-movement)*(1-Math.exp(-dt*16));
+    spring.step(hero,movement,dt,stage);
+    characterStride+=Math.abs(movement)*220*dt;
+    companion.x+=(hero.x-hero.face*45-companion.x)*(1-Math.exp(-dt*4));
+    companion.y+=(hero.y-companion.y)*(1-Math.exp(-dt*7));
+    if(hero.y>950) { Object.assign(hero,{x:stage.start[0],y:stage.start[1],vy:0,grounded:true}); companion.x=hero.x-45;companion.y=hero.y; }
+    stage.leaves.forEach(([x, y], i) => {
+      const id = `${springIndex}:${i}`;
+      if (springCollected.has(id) || Math.hypot(hero.x - x, hero.y - 42 - y) >= 48) return;
+      springCollected.add(id);
+      updateCount();
+      saveGame();
+    });
+    if(hero.x>1230) {
+      if(springIndex+1<spring.stages.length) { springIndex++;setScene('spring-playing'); }
+      else setScene('ending');
+    }
+    if(time-lastSave>2){saveGame();lastSave=time;}
+    game.dataset.playerX=hero.x.toFixed(1);game.dataset.playerY=hero.y.toFixed(1);
+  }
+  function drawSpring() {
+    drawSpringPlate(backgrounds[spring.stages[springIndex].image],false);
+    ctx.save();ctx.scale(width/1280,height/832);
+    spring.stages[springIndex].leaves.forEach(([x,y],i)=>{if(!springCollected.has(`${springIndex}:${i}`))drawEmber(x,y,i);});
+    drawTraveler(ctx,hero.x,hero.y,1.05,Math.abs(movement)>.02,hero.face);
+    drawCat(ctx,companion.x,companion.y,Math.abs(movement)>.02,hero.face,1.1);
+    ctx.restore();
+    $('#spring-stage-title').hidden=!(springIndex===2&&sceneAge>=5);
+  }
+  function jumpCharacter() {
+    if(scene==='spring-playing') { if(hero.grounded){hero.vy=-750;hero.grounded=false;} }
+    else jump(hero);
+  }
   function render(now) {
     const renderStart = performance.now();
     const dt = Math.min((now - previousFrame) / 1000 || 0, .06);
@@ -537,6 +609,14 @@
     else if (scene === 'loading') drawLoading(dt);
     else if (scene === 'title') { if (sceneAge > 2) setScene('story'); }
     else if (scene === 'story') drawWinter();
+    else if (scene === 'spring-intro') {
+      if(!backgrounds.spring1)sceneAge=0;
+      drawSpringPlate(backgrounds.spring1,true);
+      const status=spring.timeline(sceneAge);
+      $('#spring-intro').classList.toggle('text-visible',status.textVisible);
+      if(status.finished&&backgrounds.spring2)setScene('spring-playing');
+    }
+    else if (scene === 'spring-playing') {updateSpring(dt);if(scene==='spring-playing')drawSpring();}
     else if (scene !== 'ending') {
       accumulator += dt;
       // Fixed physics steps keep jumping consistent at different frame rates.
@@ -577,7 +657,7 @@
     if (event.target instanceof HTMLButtonElement && event.code === 'Space') return;
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'Space'].includes(event.code)) event.preventDefault();
     keys.add(event.code);
-    if (scene === 'playing' && !event.repeat && ['ArrowUp', 'KeyW', 'Space'].includes(event.code)) jump(hero);
+    if (['playing','spring-playing'].includes(scene) && !event.repeat && ['ArrowUp', 'KeyW', 'Space'].includes(event.code)) jumpCharacter();
     else if (!event.repeat && ['Enter', 'ArrowRight', 'Space'].includes(event.code)) advance();
   });
   addEventListener('keyup', (event) => keys.delete(event.code));
@@ -587,7 +667,7 @@
     button.onpointerdown = (event) => {
       event.preventDefault(); button.setPointerCapture(event.pointerId);
       keys.add(button.dataset.key);
-      if (button.dataset.key === 'Space') jump(hero);
+      if (button.dataset.key === 'Space') jumpCharacter();
     };
     button.onpointerup = button.onpointercancel = button.onlostpointercapture = () => keys.delete(button.dataset.key);
   }
@@ -738,7 +818,7 @@
           }
           handDirection = open ? (x < .35 ? -1 : x > .65 ? 1 :
             handDirection < 0 && x < .43 ? -1 : handDirection > 0 && x > .57 ? 1 : 0) : 0;
-          if (point && !handWasPointing && scene === 'playing') jump(hero);
+          if (point && !handWasPointing && ['playing','spring-playing'].includes(scene)) jumpCharacter();
           handWasPointing = point;
           $('#hand-indicator').textContent = point ? '↑' : handDirection < 0 ? '←' : handDirection > 0 ? '→' : '·';
           if (open && swipeOrigin && now - swipeOrigin.time < 900 && x - swipeOrigin.x > .2 && now - lastAdvance > 1300) {
@@ -762,13 +842,16 @@
       const image = new Image();
       image.onload = () => { backgrounds[name] = image; resolve(); };
       image.onerror = () => { console.error('Missing background:', name); resolve(); };
-      image.src = `assets/${name}.png`;
+      image.src = name.startsWith('spring') ? `assets/spring/${name}.png` : `assets/${name}.png`;
     });
   }
   const fontReady = document.fonts.load('32px Palmetto').then(fonts => {
     game.dataset.fontLoaded = String(fonts.length > 0);
   }).catch(() => { game.dataset.fontLoaded = 'false'; });
   Promise.all([loadImage('forest'), loadImage('winter'), loadImage('ring'), loadImage('menu'), loadImage('characters'), fontReady]).then(() => { assetsReady = true; });
+  Promise.all(['spring1','spring2','spring3','spring4','spring5','spring6'].map(loadImage)).then(()=>{
+    if(springPreview)setScene('spring-intro');
+  });
   // Never leave the loading bar permanently blocked by a font or asset request.
   setTimeout(() => { assetsReady = true; }, 6000);
   requestAnimationFrame(render);

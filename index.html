@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#000000">
   <title>The Fifth Season</title>
-  <link rel="stylesheet" href="font.css">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="css/font.css">
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <main id="game" data-scene="portal" aria-label="The Fifth Season">
@@ -40,6 +40,12 @@
       the central area, the character stops. Pointing up means jumping.</p>
     </section>
     <section id="mission" hidden><h1>Collect ten embers and reach the next season</h1></section>
+    <section id="spring-intro" hidden>
+      <h1>Chapter 2</h1>
+      <div><p>Spring</p><p>As the snow melts, we step into spring together.</p></div>
+      <p class="spring-caption">We wandered through the seasons, wishing for a little more time</p>
+    </section>
+    <section id="spring-stage-title" hidden><h1>Spring in the name of you</h1></section>
     <section id="ending" hidden><h1>The Fifth Season</h1><button id="restart" aria-label="Restart">↺</button></section>
     <button id="next" hidden aria-label="Continue">→</button>
     <output id="count" hidden aria-label="Embers collected">0 / 10</output>
@@ -58,9 +64,11 @@
     <p id="status" class="sr-only" role="status"></p>
   </main>
   <!-- Classic scripts also run when index.html is opened directly. -->
-  <script defer src="level.js"></script>
-  <script defer src="interaction.js"></script>
-  <script defer src="hand-tracker.js"></script>
-  <script defer src="game.js"></script>
+  <script defer src="js/level.js"></script>
+  <script defer src="js/spring.js"></script>
+  <script defer src="js/spring-foliage.js"></script>
+  <script defer src="js/interaction.js"></script>
+  <script defer src="js/hand-tracker.js"></script>
+  <script defer src="js/game.js"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import '../level.js';
+import '../js/level.js';
 
 const { level, step, jump } = globalThis.FifthSeasonLevel;
 const player = { x: 450, y: level.ground, vy: 0, grounded: true };

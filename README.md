@@ -24,7 +24,9 @@ HTML、CSS、JavaScript 分开保存，使用用户提供的 Palmetto 字体和�
 
 角色素材与清理提示词见 [assets/prompts.md](assets/prompts.md)。画面反馈参考 [Neva 官方介绍](https://neva.game/) 的克制 UI 与旅途氛围，未复制其游戏素材。
 
-font.css 内嵌原始 PALMETTOV0.4TEST-REGULAR.OTF，避免 file:// 字体跨域问题。`node build.mjs` 重新生成字体 CSS 并复制完整静态游戏到 dist。
+入口是 `index.html`。`css/` 存放界面样式和字体。`js/game.js` 管理主流程，`js/level.js`、`js/spring.js` 分别存放冬季和春季关卡，`js/spring-foliage.js` 管理春季浮叶，`js/interaction.js` 和 `js/hand-tracker.js` 负责手势。`assets/` 是游戏使用的素材，`image/` 可存放设计原图，`tests/` 存放验证脚本。
+
+`css/font.css` 内嵌原始 PALMETTOV0.4TEST-REGULAR.OTF，支持直接打开 HTML。`node build.mjs` 重新生成字体 CSS 并复制完整静态游戏到 `dist/`。
 
 ## 验证与部署
 
@@ -39,3 +41,13 @@ GitHub 为 origin 指向的仓库。Cloudflare 按用户最新要求暂缓。本
 
 风雪序章页新增握拳到张开手掌的翻页手势：先稳定握拳约 0.2 秒，再在 2.5 秒内张开并保持约 0.2 秒。只张手不会翻页；失去跟踪或切换页面会清除准备状态。测试：node tests/check-story-gesture.mjs。
 本地画面同时保留灰白角色、纯白树叶、连续步态、菜单悬停延时与山后日出调整。
+
+## Spring 章节
+
+冬季收齐十枚树叶并到达右端后自动进入 Chapter 2。Spring1 背景出现满 5 秒后显示用户提供的章节原文，再过 5 秒进入 Spring2。后续依次为 Spring2、Spring3、Spring4、Spring5、苔台跳跃场景；保持左右行走、空格或食指跳跃，走到右端自动接下一场景，落水回到当前场景起点。Spring4 的原有标题在背景显示 5 秒后淡入。
+
+浮叶独立随风漂移、翻转，背景图片里的树枝和地面保持固定。启用系统的减少动态效果设置后，浮叶动画会关闭。春季右上角显示五个场景累计收集的叶子数量，存档会保留已拾取的叶子，继续时从当前场景起点出发。
+
+正常游玩从 http://127.0.0.1:5173/ 进入。只看春季可以打开 http://127.0.0.1:5173/?chapter=spring 。春季直达预览不覆盖存档。验证命令为 `node tests/check-spring.mjs` 和 `node tests/check-season-flow.mjs`。
+
+素材位于 assets/spring：spring1 直接使用 image/Spring1.png；spring2–spring6 使用内置 imagegen 从对应参考图清理已有旅人、猫、文字和道具以避免重影，提示词记录在 assets/spring/prompts.md。

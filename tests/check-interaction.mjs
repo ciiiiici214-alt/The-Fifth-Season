@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import '../interaction.js';
+import '../js/interaction.js';
 const { ClockwiseRing, PinchConfirm } = globalThis.FifthSeasonInput;
 const ring = new ClockwiseRing();
 let completed = false;

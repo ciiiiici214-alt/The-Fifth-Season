@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import '../interaction.js';
+import '../js/interaction.js';
 const Gesture = globalThis.FifthSeasonInput.FistToOpen;
 const gesture = new Gesture();
 assert.equal(gesture.update('open', 0), false);
