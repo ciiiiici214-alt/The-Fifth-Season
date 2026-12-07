@@ -8,10 +8,20 @@
   const ctx = canvas.getContext('2d');
   const { level, step, jump } = globalThis.FifthSeasonLevel;
   const spring = globalThis.FifthSeasonSpring;
+  const summer = globalThis.FifthSeasonSummer;
+  const summerScenes = ['summer-intro', 'summer-playing', 'summer-board', 'summer-boat'];
+  const playableScenes = ['playing', 'spring-playing', 'summer-playing'];
+  const savedScenes = ['story', 'tutorial', 'mission', 'playing', 'spring-intro', 'spring-playing',
+    'summer-intro', 'summer-playing', 'summer-boat'];
+  let summerIndex = 0;
+  let summerBoatTime = 0;
+  let summerBlend = null;
   let springIndex = 0;
   let springCamera = { x: 0, y: 0 };
   const springCollected = new Set();
-  const springPreview = new URLSearchParams(location.search).get('chapter') === 'spring';
+  const preview = new URLSearchParams(location.search).get('chapter');
+  const springPreview = preview === 'spring';
+  const summerPreview = preview === 'summer';
   const hero = { x: 450, y: level.ground, vy: 0, grounded: true, face: 1 };
   const keys = new Set();
   const collected = new Set();
@@ -66,16 +76,18 @@
   function readSave() {
     try {
       const save = JSON.parse(localStorage.getItem(SAVE_KEY));
-      if (!save || !['story', 'tutorial', 'mission', 'playing', 'spring-intro', 'spring-playing'].includes(save.scene)) return null;
+      if (!save || !savedScenes.includes(save.scene)) return null;
       if (save.scene === 'spring-playing' && (!Number.isInteger(save.springIndex) || save.springIndex < 0 || save.springIndex >= spring.stages.length || !Number.isFinite(save.x))) return null;
       if (save.scene === 'playing' && (!Number.isFinite(save.x) || !Array.isArray(save.collected))) return null;
+      if (save.scene === 'summer-playing' && (!Number.isInteger(save.summerIndex) ||
+        !summer.stages[save.summerIndex] || !Number.isFinite(save.x))) return null;
       return save;
     } catch { return null; }
   }
   function saveGame() {
-    if(springPreview)return; // Preview must not overwrite the player's save.
-    if (!['story', 'tutorial', 'mission', 'playing', 'spring-intro', 'spring-playing'].includes(scene)) return;
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ scene, x: hero.x, springIndex, collected: [...collected], springCollected: [...springCollected] })); } catch { /* Private mode can disable storage. */ }
+    if (springPreview || summerPreview || !savedScenes.includes(scene)) return;
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ scene, x: hero.x, springIndex, summerIndex,
+      collected: [...collected], springCollected: [...springCollected] })); } catch { /* Private mode can disable storage. */ }
   }
   function chooseOption(button) {
     if (!button || button.disabled) return;
@@ -86,20 +98,21 @@
   function activateOption(button) {
     if (scene !== 'menu' || !button || button.disabled) return;
     if (button.dataset.action === 'new') {
-      if (!springPreview) try { localStorage.removeItem(SAVE_KEY); } catch { /* Optional storage. */ }
+      if (!springPreview && !summerPreview) try { localStorage.removeItem(SAVE_KEY); } catch { /* Optional storage. */ }
       setScene('loading');
       progress = 0;
     } else if (button.dataset.action === 'continue') {
       const save = readSave();
       if (!save) return;
       if (save.scene === 'spring-playing') springIndex = save.springIndex;
+      if (save.scene === 'summer-playing') summerIndex = save.summerIndex;
       if (save.scene === 'spring-playing') {
         springCollected.clear();
         if (Array.isArray(save.springCollected)) for (const id of save.springCollected) {
           if (spring.leafIds.includes(id)) springCollected.add(id);
         }
       }
-      setScene(save.scene);
+      setScene(save.scene, save.x);
       if (save.scene === 'playing') {
         hero.x = Math.max(30, Math.min(level.width - 30, save.x));
         save.collected.filter(i => Number.isInteger(i) && i >= 0 && i < level.embers.length).forEach(i => collected.add(i));
@@ -121,7 +134,7 @@
     width = Math.max(1, innerWidth);
     height = Math.max(1, innerHeight);
     // Bound the fill rate on high-DPI/4K displays instead of rendering 8M pixels.
-    const pixelBudget = ['spring-intro', 'spring-playing'].includes(scene) ? 1600000 : 2400000;
+    const pixelBudget = scene.startsWith('spring-') || summerScenes.includes(scene) ? 1600000 : 2400000;
     const ratio = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(pixelBudget / (width * height)));
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
@@ -131,23 +144,29 @@
   resize();
   addEventListener('resize', resize);
 
-  function setScene(next) {
-    const wasSpring = ['spring-intro', 'spring-playing'].includes(scene);
+  function setScene(next, resumeX) {
+    const usedLowerBudget = scene.startsWith('spring-') || summerScenes.includes(scene);
     scene = next;
-    if (wasSpring !== ['spring-intro', 'spring-playing'].includes(next)) resize();
+    if (usedLowerBudget !== (next.startsWith('spring-') || summerScenes.includes(next))) resize();
     sceneAge = 0;
     fade = next === 'loading' ? 0 : 1;
     keys.clear();
     handDirection = 0;
     movement = 0; hoverCandidate = null;
     game.dataset.scene = next;
-    for (const name of ['portal', 'menu', 'loading', 'title', 'story', 'tutorial', 'mission', 'ending', 'spring-intro']) {
+    summerBlend = null;
+    for (const name of ['portal', 'menu', 'loading', 'title', 'story', 'tutorial', 'mission', 'ending', 'spring-intro', 'summer-intro']) {
       $('#' + name).hidden = name !== next;
     }
     $('#next').hidden = !['story', 'tutorial', 'mission'].includes(next);
-    $('#camera').hidden = ['loading', 'title', 'ending'].includes(next);
+    $('#camera').hidden = ['loading', 'title', 'ending', 'summer-board', 'summer-boat'].includes(next);
     $('#count').hidden = !['playing', 'spring-playing'].includes(next);
-    $('#touch').hidden = !['playing', 'spring-playing'].includes(next);
+    $('#touch').hidden = !playableScenes.includes(next);
+    const phone = $('#summer-phone');
+    phone.hidden = !['summer-intro', 'summer-playing'].includes(next);
+    phone.setAttribute('aria-expanded', 'false');
+    $('#summer-phone-help').hidden = true;
+    if (!summerScenes.includes(next)) game.classList.remove('show-summer-touch');
     $('#spring-stage-title').hidden = true;
     if (next === 'spring-intro') {
       $('#spring-intro').classList.remove('text-visible');
@@ -156,12 +175,28 @@
     }
     if (next === 'spring-playing') {
       const tile = spring.tiles[springIndex];
-      const [x,y] = tile.stage.start;
-      Object.assign(hero,{x:tile.x+x,y:tile.y+y,vy:0,grounded:true,face:1});
+      const [startX, startY] = tile.stage.start;
+      const x = Number.isFinite(resumeX) && spring.tileIndex(resumeX) === springIndex ? resumeX : tile.x + startX;
+      const surfaces = spring.world.surfaces.filter(([left, right]) => x >= left && x <= right)
+        .map(([left, right, from, to]) => from + (to - from) * (x - left) / (right - left));
+      const y = surfaces.length ? Math.max(...surfaces) : tile.y + startY;
+      Object.assign(hero, { x: surfaces.length ? x : tile.x + startX, y, vy: 0, grounded: true, face: 1 });
       springCamera = springCameraTarget(spring.viewport(width, height));
       companion.x=hero.x-45; companion.y=hero.y;
       updateCount();
       game.dataset.springStage=String(springIndex+1);
+    }
+    if (next === 'summer-intro') {
+      summerIndex = 0;
+      loadSummer();
+    }
+    if (next === 'summer-playing') {
+      loadSummer();
+      placeSummerPlayer(resumeX);
+    }
+    if (next === 'summer-boat') {
+      loadSummer();
+      summerBoatTime = 0;
     }
     $('#finger-light').hidden = true;
     $('#second-light').hidden = true;
@@ -196,6 +231,12 @@
   }
   $('#next').onclick = advance;
   $('#restart').onclick = () => setScene('playing');
+  $('#summer-phone').onclick = () => {
+    const help = $('#summer-phone-help');
+    help.hidden = !help.hidden;
+    $('#summer-phone').setAttribute('aria-expanded', String(!help.hidden));
+    game.classList.toggle('show-summer-touch', !help.hidden);
+  };
   canvas.addEventListener('click', advance);
   $('#portal-key').onclick = () => setScene('menu');
 
@@ -211,13 +252,17 @@
   function characterAtlas() {
     const image = backgrounds.characters;
     if (!image) return null;
-    const season = scene === 'spring-playing' ? 'spring' : 'winter';
+    const season = scene === 'spring-playing' ? 'spring' : scene === 'summer-playing' ? 'summer' : 'winter';
     if (!characterAtlases[season]) {
       const atlas = document.createElement('canvas');
       atlas.width = image.width;
       atlas.height = image.height;
       const paint = atlas.getContext('2d');
-      paint.filter = season === 'spring' ? 'sepia(.26) hue-rotate(15deg) saturate(.78)' : 'grayscale(1)';
+      paint.filter = {
+        spring: 'sepia(.26) hue-rotate(15deg) saturate(.78)',
+        summer: 'grayscale(.55) sepia(.25) hue-rotate(160deg) saturate(1.5) brightness(.88)',
+        winter: 'grayscale(1)'
+      }[season];
       paint.drawImage(image, 0, 0);
       characterAtlases[season] = atlas;
     }
@@ -696,7 +741,8 @@
     const target = springCameraTarget(view);
     springCamera.x += (target.x - springCamera.x) * (1 - Math.exp(-dt * 5));
     springCamera.y += (target.y - springCamera.y) * (1 - Math.exp(-dt * 3));
-    if(hero.x>spring.world.width-50) setScene('ending');
+    if (hero.x > spring.world.width - 700) loadSummer();
+    if (hero.x > spring.world.width - 50) setScene('summer-intro');
     if(time-lastSave>2){saveGame();lastSave=time;}
     if (time - lastDiagnostics > .15) {
       game.dataset.playerX = hero.x.toFixed(1);
@@ -726,8 +772,116 @@
     art.drawLight(ctx,width,height,reducedMotion ? 0 : time);
     $('#spring-stage-title').hidden=!(springIndex===2&&sceneAge>=5);
   }
+  function placeSummerPlayer(x) {
+    summer.place(hero, summer.stages[summerIndex], x);
+    hero.face = 1;
+    companion.x = hero.x - 33;
+    companion.y = hero.y;
+    game.dataset.summerStage = String(summerIndex + 2);
+  }
+
+  function updateSummer(dt) {
+    if (!summerImage(summerIndex + 1)) return;
+    const stage = summer.stages[summerIndex];
+    const stepDirection = direction();
+    if (stepDirection) hero.face = stepDirection;
+    movement += (stepDirection - movement) * (1 - Math.exp(-dt * 16));
+    if (Math.abs(movement) < .005) movement = 0;
+    spring.step(hero, movement, dt, stage);
+    characterStride += Math.abs(movement) * level.speed * dt;
+    updateCompanion(dt, 33);
+    if (hero.y > summer.height - 20) placeSummerPlayer();
+    if (hero.grounded && hero.x >= stage.exit && summerImage(summerIndex + 2)) {
+      if (summerIndex === summer.stages.length - 1) {
+        setScene('summer-board');
+      } else {
+        summerBlend = { index: summerIndex, x: hero.x, remaining: .65 };
+        summerIndex++;
+        placeSummerPlayer();
+        saveGame();
+      }
+    }
+    if (summerBlend) {
+      summerBlend.remaining -= dt;
+      if (summerBlend.remaining <= 0) summerBlend = null;
+    }
+    if (time - lastSave > 2) { saveGame(); lastSave = time; }
+  }
+
+  function drawSummerImage(image, stars, focus = summer.width / 2, zoom = 1, drawActors) {
+    if (!image) return;
+    const scale = Math.max(width / summer.width, height / summer.height) * zoom;
+    const x = Math.max(width - summer.width * scale, Math.min(0, width * .48 - focus * scale));
+    const y = (height - summer.height * scale) * (drawActors ? .76 : .6);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.drawImage(image, 0, 0);
+    summer.drawStars(ctx, stars, time, reducedMotion);
+    if (drawActors) drawActors();
+    ctx.restore();
+  }
+
+  function drawSummerWalk(index, focus, drawActors) {
+    const image = summerImage(index + 1);
+    if (image) drawSummerImage(summer.walkingPlate(image, index), summer.stages[index].stars, focus, 1, drawActors);
+  }
+
+  function drawSummerPlayer() {
+    drawTraveler(ctx, hero.x, hero.y, .54, Math.abs(movement) > .02, hero.face);
+    drawCat(ctx, companion.x, companion.y, companionIsMoving(), hero.face, .59);
+  }
+
+  function renderSummer(dt) {
+    if (scene === 'summer-intro') {
+      if (!summerImage(0)) sceneAge = 0;
+      drawSummerImage(summerImage(0), summer.introStars);
+      if (sceneAge > 9 && summerImage(1)) setScene('summer-playing');
+    } else if (scene === 'summer-playing') {
+      accumulator += dt;
+      while (accumulator >= 1 / 120 && scene === 'summer-playing') {
+        updateSummer(1 / 120);
+        accumulator -= 1 / 120;
+      }
+      if (scene !== 'summer-playing') return;
+      drawSummerWalk(summerIndex, hero.x, drawSummerPlayer);
+      if (summerBlend) {
+        ctx.globalAlpha = summerBlend.remaining / .65;
+        drawSummerWalk(summerBlend.index, summerBlend.x);
+        ctx.globalAlpha = 1;
+      }
+    } else if (scene === 'summer-board') {
+      drawSummerWalk(summerIndex, hero.x, drawSummerPlayer);
+      ctx.fillStyle = `rgba(0,0,0,${Math.min(1, sceneAge / .7)})`;
+      ctx.fillRect(0, 0, width, height);
+      if (sceneAge > 1.15) setScene('summer-boat');
+    } else {
+      const frame = summerBoatTime >= 4.5 ? 5 : 4;
+      const image = summerImage(frame);
+      if (!image) return;
+      summerBoatTime += dt;
+      const drift = reducedMotion ? 0 : Math.min(1, summerBoatTime / 10);
+      drawSummerImage(image, summer.boatStars, 550 + drift * 155, 1 + drift * .045);
+      if (summerBoatTime > 9) {
+        ctx.fillStyle = `rgba(0,0,0,${Math.min(1, (summerBoatTime - 9) / 1.3)})`;
+        ctx.fillRect(0, 0, width, height);
+      }
+      if (summerBoatTime > 10.3) {
+        setScene('ending');
+        if (!springPreview && !summerPreview) {
+          try { localStorage.removeItem(SAVE_KEY); } catch { /* Optional storage. */ }
+        }
+      }
+    }
+  }
+
   function jumpCharacter() {
-    if(scene==='spring-playing') { if(hero.grounded){hero.vy=-750;hero.grounded=false;} }
+    if (scene === 'spring-playing' || scene === 'summer-playing') {
+      if (hero.grounded) {
+        hero.vy = scene === 'summer-playing' ? summer.jumpVelocity : -750;
+        hero.grounded = false;
+      }
+    }
     else jump(hero);
   }
   function render(now) {
@@ -753,6 +907,7 @@
     else if (scene === 'loading') drawLoading(dt);
     else if (scene === 'title') { if (sceneAge > 2) setScene('story'); }
     else if (scene === 'story') drawWinter();
+    else if (summerScenes.includes(scene)) renderSummer(dt);
     else if (scene === 'spring-intro') {
       if(!backgrounds.spring1)sceneAge=0;
       drawSpringIntro(backgrounds.spring1);
@@ -815,7 +970,7 @@
     if (event.target instanceof HTMLButtonElement && event.code === 'Space') return;
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'Space'].includes(event.code)) event.preventDefault();
     keys.add(event.code);
-    if (['playing','spring-playing'].includes(scene) && !event.repeat && ['ArrowUp', 'KeyW', 'Space'].includes(event.code)) jumpCharacter();
+    if (playableScenes.includes(scene) && !event.repeat && ['ArrowUp', 'KeyW', 'Space'].includes(event.code)) jumpCharacter();
     else if (!event.repeat && ['Enter', 'ArrowRight', 'Space'].includes(event.code)) advance();
   });
   addEventListener('keyup', (event) => keys.delete(event.code));
@@ -961,7 +1116,7 @@
           }
           const point = indexOnly && p[8].y < p[6].y;
           handDirection = open ? globalThis.FifthSeasonInput.palmDirection(p, handDirection) : 0;
-          if (point && !handWasPointing && ['playing','spring-playing'].includes(scene)) jumpCharacter();
+          if (point && !handWasPointing && playableScenes.includes(scene)) jumpCharacter();
           handWasPointing = point;
           $('#hand-indicator').textContent = point ? '↑' : handDirection < 0 ? '←' : handDirection > 0 ? '→' : '·';
         }
@@ -974,13 +1129,22 @@
   }
   addEventListener('pagehide', () => { saveGame(); stopCamera(); });
 
-  function loadImage(name) {
+  function loadImage(name, path) {
     return new Promise(resolve => {
       const image = new Image();
       image.onload = () => { backgrounds[name] = image; resolve(); };
       image.onerror = () => { console.error('Missing background:', name); resolve(); };
-      image.src = name.startsWith('spring') ? `assets/spring/${name}.png` : `assets/${name}.png`;
+      image.src = path || (name.startsWith('spring') ? `assets/spring/${name}.png` : `assets/${name}.png`);
     });
+  }
+  let summerLoading;
+  function summerImage(index) {
+    return backgrounds[`summer-${index}`];
+  }
+  function loadSummer() {
+    if (!summerLoading) summerLoading = Promise.all(summer.files.map((file, i) =>
+      loadImage(`summer-${i}`, `image/${encodeURIComponent(file)}`)));
+    return summerLoading;
   }
   const fontReady = document.fonts.load('32px Palmetto').then(fonts => {
     game.dataset.fontLoaded = String(fonts.length > 0);
@@ -994,6 +1158,7 @@
   })]).then(() => {
     if (springPreview) setScene('spring-intro');
   });
+  if (summerPreview) setScene('summer-intro');
   // Never leave the loading bar permanently blocked by a font or asset request.
   setTimeout(() => { assetsReady = true; }, 6000);
   requestAnimationFrame(render);

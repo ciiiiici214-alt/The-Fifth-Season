@@ -101,3 +101,17 @@ video { width: 100%; display: block; transform: scaleX(-1); opacity: .7; }
 #spring-intro.text-visible>* { opacity:1; }
 #spring-stage-title { position:absolute;top:4%;width:100%;text-align:center;color:#363c26; }
 #spring-stage-title h1 { font-size:clamp(24px,3vw,38px);animation:fade-in .8s both; }
+
+#summer-intro { inset: 0; text-align: center; text-shadow: 0 1px 8px #001a4d; }
+#summer-intro h1 { position: absolute; top: 4%; width: 100%; font-size: clamp(25px, 3vw, 42px); animation: fade-in 1.25s .7s both; }
+#summer-intro > div { position: absolute; top: 34%; left: 8%; right: 8%; font-size: clamp(17px, 1.85vw, 29px); }
+#summer-intro > div p { animation: fade-in 1.25s 2s both; }
+#summer-intro > div p + p { margin-top: clamp(16px, 4vh, 45px); animation-delay: 3.2s; }
+#summer-intro .summer-caption { position: absolute; bottom: 4%; left: 8%; right: 8%; font-size: clamp(15px, 1.55vw, 25px); animation: fade-in 1.25s 4.5s both; }
+#summer-phone { position: absolute; top: 3%; right: 4%; width: 44px; height: 44px; padding: 9px; opacity: .8; }
+#summer-phone svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.25; }
+#summer-phone-help { position: absolute; top: calc(3% + 48px); right: 4%; max-width: min(76vw, 270px); padding: 9px 12px; border-radius: 6px; background: #05152de8; font: 14px/1.5 system-ui, sans-serif; }
+#game.show-summer-touch #touch:not([hidden]) { display: flex; }
+@media (prefers-reduced-motion: reduce) {
+  #summer-intro h1, #summer-intro p { animation-duration: .1s; animation-delay: 0s; }
+}
