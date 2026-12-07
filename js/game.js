@@ -297,13 +297,16 @@
 
   function drawCat(c, x, y, moving = true, facing = 1, scale = 1) {
     const image = characterAtlas();
+    const phase = characterStride / 38 * Math.PI * 2;
     if (image) {
-      const frame = moving ? 1 : 0;
-      const [sx, sy, sw, sh] = [[235, 643, 270, 244], [700, 631, 320, 258], [1185, 628, 350, 261]][frame];
+      const frame = !moving ? 0 : reducedMotion || Math.cos(phase) < 0 ? 1 : 2;
+      const [sx, sy, sw, sh, anchor] = [
+        [235, 643, 270, 244, .61], [700, 631, 320, 258, .57], [1185, 628, 350, 261, .57]
+      ][frame];
       const h = 35 * scale, w = h * sw / sh;
       c.save(); c.translate(x, y); c.scale(facing, 1);
-      if (moving && !reducedMotion) c.translate(0, Math.sin(characterStride / 22) * 1.3);
-      c.drawImage(image, sx, sy, sw, sh, -w * .5, -h, w, h);
+      const lift = moving && !reducedMotion ? Math.abs(Math.sin(phase)) * 1.2 : 0;
+      c.drawImage(image, sx, sy, sw, sh, -w * anchor, -h - lift, w, h);
       c.restore();
       return;
     }
@@ -315,7 +318,8 @@
     c.strokeStyle = '#b9b9b9'; c.lineWidth = 2;
     c.beginPath(); c.moveTo(-10, -9); c.bezierCurveTo(-24, -10, -22, -24, -17, -23);
     for (let i = 0; moving && i < 4; i++) {
-      c.moveTo(i * 4 - 7, -6); c.lineTo(i * 4 - 7 + Math.sin(time * 11 + i) * 3, -1);
+      const step = Math.sin(phase + i * Math.PI);
+      c.moveTo(i * 4 - 7, -6); c.lineTo(i * 4 - 7 + step * 3, -1 - Math.max(0, step) * 2);
     }
     c.stroke(); c.restore();
   }
@@ -394,20 +398,60 @@
     // The light is clipped to the sky above the original mountain silhouette.
     const scale = Math.max(width / image.width, height / image.height);
     const ox = (width - image.width * scale) / 2, oy = (height - image.height * scale) / 2;
-    const rise = reducedMotion ? 1 : Math.min(1, sceneAge / 28);
-    const ease = rise * rise * (3 - 2 * rise);
+    const rise = reducedMotion ? 1 : Math.min(1, sceneAge / 15);
+    const ease = Math.sin(rise * Math.PI / 2);
     const px = n => ox + image.width * scale * n;
     const py = n => oy + image.height * scale * n;
     ctx.save(); ctx.beginPath();
     ctx.moveTo(0, 0); ctx.lineTo(width, 0); ctx.lineTo(width, py(.44));
     for (const [x, y] of [[1,.44],[.88,.30],[.80,.22],[.70,.31],[.61,.27],[.53,.14],[.51,.17],[.484,.14],[.40,.29],[.30,.37],[.18,.29],[0,.38]]) ctx.lineTo(px(x),py(y));
     ctx.closePath(); ctx.clip();
-    const sunX = px(.515), sunY = py(.245 - ease * .15), radius = image.height * scale * .043;
+    const sunX = px(.515), sunY = py(.21 - ease * .117), radius = image.height * scale * .043;
     const halo = ctx.createRadialGradient(sunX,sunY,0,sunX,sunY,radius*4);
     halo.addColorStop(0,'#ffffffbb'); halo.addColorStop(.35,'#fff9e873'); halo.addColorStop(1,'#fff9e800');
     ctx.fillStyle=halo; ctx.fillRect(sunX-radius*4,sunY-radius*4,radius*8,radius*8);
     ctx.fillStyle='#fffff0'; ctx.globalAlpha=.65; ctx.beginPath(); ctx.arc(sunX,sunY,radius,0,Math.PI*2); ctx.fill(); ctx.restore();
+    if (!reducedMotion) {
+      drawMenuBirds(px, py, image.height * scale);
+      drawMenuScarf(image, ox, oy, scale);
+    }
     game.dataset.sunrise = ease.toFixed(3);
+  }
+
+  function drawMenuBirds(px, py, skyHeight) {
+    ctx.save();
+    ctx.strokeStyle = '#475f9e';
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      const flight = ((sceneAge + 4 + i * 1.6) * (.028 + i * .001)) % 1;
+      const x = px(-.09 + flight * 1.18);
+      const y = py(.145 + (i % 3) * .035 - flight * .057 + Math.sin(flight * 8 + i) * .013);
+      const wing = skyHeight * (.004 + (i % 3) * .0008);
+      const flap = Math.sin(sceneAge * (8 + i * .55) + i * 1.3);
+      ctx.globalAlpha = .44 + i % 3 * .06;
+      ctx.lineWidth = wing * .28;
+      ctx.beginPath();
+      ctx.moveTo(x - wing, y - flap * wing * .78);
+      ctx.quadraticCurveTo(x - wing * .56, y - wing * .28, x, y);
+      ctx.quadraticCurveTo(x + wing * .46, y - wing * .4, x + wing, y - flap * wing);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawMenuScarf(image, ox, oy, scale) {
+    // Warp only the painted tails of the scarf. The collar stays fixed.
+    const left = 822, top = 661, bandHeight = 22, strip = 3, strips = 17;
+    const gust = Math.sin(sceneAge * 2.6) * 2.3 + Math.sin(sceneAge * 4.1) * .9;
+    for (let i = 0; i < strips; i++) {
+      const t = i / (strips - 1);
+      const bend = Math.sin(t * Math.PI) * t * (gust * 2 + Math.sin(sceneAge * 3.4 - t * 5) * 3.1);
+      const sx = left + i * strip;
+      const x = ox + sx * scale, y = oy + top * scale;
+      ctx.drawImage(image, sx, top, strip, bandHeight, x, y, strip * scale, (bandHeight + bend) * scale);
+      ctx.drawImage(image, sx, top + bandHeight, strip, bandHeight,
+        x, y + (bandHeight + bend) * scale, strip * scale, (bandHeight - bend) * scale);
+    }
   }
   function moveLight(element, x, y) {
     element.hidden = false;
@@ -484,6 +528,45 @@
     ctx.restore();
   }
 
+  function drawForestTiles(plate, tile, offset, view) {
+    const first = Math.floor(offset / tile);
+    const last = Math.floor((offset + view) / tile);
+    for (let i = first; i <= last; i++) {
+      const x = i * tile - offset;
+      ctx.save();
+      if (i % 2) { ctx.translate(x + tile, 0); ctx.scale(-1, 1); }
+      else ctx.translate(x, 0);
+      ctx.drawImage(plate, 0, 0, tile + 1, 800);
+      ctx.restore();
+    }
+  }
+
+  function prepareForestForeground(plate) {
+    const front = document.createElement('canvas');
+    front.width = plate.width;
+    front.height = plate.height;
+    const paint = front.getContext('2d');
+    // Trace the original foreground stones in artwork coordinates.
+    paint.save();
+    paint.scale(front.width / 900, front.height / 593);
+    paint.beginPath();
+    paint.moveTo(0, 449);
+    paint.bezierCurveTo(20, 447, 33, 451, 43, 458);
+    paint.bezierCurveTo(53, 465, 58, 488, 56, 521);
+    paint.bezierCurveTo(119, 510, 174, 536, 195, 593);
+    paint.lineTo(0, 593);
+    paint.closePath();
+    paint.moveTo(900, 488);
+    paint.bezierCurveTo(853, 483, 808, 492, 773, 501);
+    paint.bezierCurveTo(739, 510, 725, 530, 698, 550);
+    paint.bezierCurveTo(779, 547, 851, 519, 900, 509);
+    paint.closePath();
+    paint.clip();
+    paint.drawImage(plate, 0, 0, 900, 593);
+    paint.restore();
+    return front;
+  }
+
   function drawForest() {
     const scale = height / 800;
     const view = width / scale;
@@ -495,41 +578,29 @@
     if (image) {
       if (!cached.forest) {
         const plate = document.createElement('canvas'); plate.width = Math.ceil(tile); plate.height = 800;
-        plate.getContext('2d').drawImage(image, 0, 0, plate.width, 800); cached.forest = plate;
+        plate.getContext('2d').drawImage(image, 0, 0, plate.width, 800);
+        cached.forest = plate;
+        cached.forestForeground = prepareForestForeground(plate);
       }
-      const start = Math.floor(offset / tile);
-      const end = Math.floor((offset + view) / tile);
-      for (let i = start; i <= end; i++) {
-        const x = i * tile - offset;
-        ctx.save();
-        if (i % 2) { ctx.translate(x + tile, 0); ctx.scale(-1, 1); }
-        else ctx.translate(x, 0);
-        ctx.drawImage(cached.forest, 0, 0, tile + 1, 800);
-        ctx.restore();
-      }
+      drawForestTiles(cached.forest, tile, offset, view);
     }
-    ctx.translate(-cameraX, 0);
-    if (scene === 'tutorial' || scene === 'mission') {
-      const x = Math.min(view * .395, 480);
-      if (scene === 'mission') {
-        drawTraveler(ctx, x, 620, 1.15, false, 1);
-        drawCat(ctx, x - 48, 620, false, 1, 1.1);
-      }
-      [80, 145, 205].forEach((dx, i) => drawEmber(x + dx, 565 - i * 13, i));
-    } else {
+    if (scene === 'playing') {
+      ctx.save();
+      ctx.translate(-cameraX, 0);
       level.embers.forEach((ember, index) => {
         if (ember.x < cameraX - 40 || ember.x > cameraX + view + 40) return;
         if (!collected.has(index)) drawEmber(ember.x, ember.y, index);
       });
       drawTraveler(ctx, hero.x, hero.y, 1.15, Math.abs(movement) > .02, hero.face);
       drawCat(ctx, companion.x, companion.y, companionIsMoving(), hero.face, 1.1);
+      for (const particle of particles) {
+        ctx.globalAlpha = Math.max(0, 1 - particle.age / .7);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(particle.x, particle.y, 2, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+      if (image) drawForestTiles(cached.forestForeground, tile, offset, view);
     }
-    for (const particle of particles) {
-      ctx.globalAlpha = Math.max(0, 1 - particle.age / .7);
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(particle.x, particle.y, 2, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.globalAlpha = 1;
     ctx.restore();
     drawSnow(.5);
   }
