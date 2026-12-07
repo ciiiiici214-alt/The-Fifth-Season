@@ -17,7 +17,23 @@ for(const [i,stage] of stages.entries()) {
   assert.ok(player.x>=1230,`Stage ${i+1} exit is reachable`);
 }
 assert.equal(stages.length,5);
-const {world} = globalThis.FifthSeasonSpring;
+const {world, tiles, overlap, viewport, tileIndex} = globalThis.FifthSeasonSpring;
+for (const tile of tiles.slice(1)) {
+  const seam = tile.x + overlap / 2;
+  assert.equal(tileIndex(seam), tiles.indexOf(tile));
+  const ground = tile.y + tile.stage.surfaces[0][2];
+  const walker = {x: seam - 12, y: ground, vy: 0, grounded: true};
+  for (let frame = 0; frame < 16; frame++) {
+    step(walker, 1, 1 / 120, world);
+    assert.equal(walker.y, ground, 'Figure stays on the ground walking across the seam');
+  }
+  assert.ok(walker.x > seam);
+}
+for (const [width, height] of [[2560, 1080], [1080, 1920]]) {
+  const view = viewport(width, height);
+  assert.ok(Math.abs(view.width * view.scale - width) < .001);
+  assert.ok(Math.abs(view.height * view.scale - height) < .001);
+}
 const traveler = {x:180,y:728,vy:0,grounded:true};
 for(let frame=0;frame<6000&&traveler.x<world.width-50;frame++) {
   const support=world.surfaces.filter(([a,b,c,d])=>traveler.x>=a&&traveler.x<=b&&Math.abs(traveler.y-(c+(d-c)*(traveler.x-a)/(b-a)))<5);

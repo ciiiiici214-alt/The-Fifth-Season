@@ -20,16 +20,19 @@
       }
       this.angle = angle;
       this.updatedAt = now;
-      return this.rotation >= Math.PI * 2 - .08;
+      return this.rotation >= Math.PI * 2 - 1e-6;
     }
+  }
+  function pinchRatio(points) {
+    return Math.hypot(points[4].x - points[8].x, points[4].y - points[8].y) /
+      Math.max(.025, Math.hypot(points[0].x - points[9].x, points[0].y - points[9].y));
   }
   // A single thumb/index pinch confirms. Two hands also work, but are optional.
   class PinchConfirm {
     constructor() { this.reset(); }
     reset() { this.startedAt = null; this.latched = false; }
     update(hands, now) {
-      const ratios = hands.map(p => Math.hypot(p[4].x - p[8].x, p[4].y - p[8].y) /
-        Math.max(.025, Math.hypot(p[0].x - p[9].x, p[0].y - p[9].y)));
+      const ratios = hands.map(pinchRatio);
       if (!ratios.length || ratios.every(value => value > .6)) { this.reset(); return false; }
       if (this.latched) return false;
       if (ratios.some(value => value < .42)) {
@@ -70,5 +73,5 @@
     return 0;
   }
 
-  root.FifthSeasonInput = { ClockwiseRing, PinchConfirm, FistToOpen, palmDirection };
+  root.FifthSeasonInput = { ClockwiseRing, PinchConfirm, FistToOpen, palmDirection, pinchRatio };
 })(globalThis);

@@ -24,7 +24,11 @@ h1, p { font-weight: 400; margin: 0; }
 #tutorial p { margin-top: 30px; font-size: clamp(16px, 1.75vw, 25px); line-height: 1.65; }
 #mission { left: 6%; top: 36%; width: 88%; text-align: center; }
 #mission h1 { font-size: clamp(25px, 3.3vw, 47px); }
-#tutorial, #mission { animation: fade-in 1.3s both; }
+#tutorial h1, #tutorial p span { animation: fade-in 1.1s both; }
+#tutorial p span { display: block; animation-delay: .65s; }
+#tutorial p span:nth-child(2) { animation-delay: 1.15s; }
+#tutorial p span:nth-child(3) { animation-delay: 1.65s; }
+#mission { animation: fade-in 1.3s both; }
 #next { position: absolute; right: 4%; bottom: 4%; font-family: serif; font-size: 30px; opacity: .65; transition: opacity .3s; }
 #next:hover, #camera:hover { opacity: 1; }
 #game[data-scene="story"] #next, #game[data-scene="story"] #camera { color: #303030; }
@@ -51,12 +55,11 @@ video { width: 100%; display: block; transform: scaleX(-1); opacity: .7; }
   #tutorial { left: 9%; width: 82%; top: 28%; }
   #tutorial h1 { font-size: 28px; white-space: normal; }
   #tutorial p { font-size: 19px; margin-top: 20px; }
-  #tutorial br { display: none; }
   #story { top: 34%; }
   #story p { max-width: 90%; margin-inline: auto; }
   #game[data-scene="story"] #camera, #game[data-scene="tutorial"] #camera, #game[data-scene="mission"] #camera { right: 17%; }
 }
-@media (prefers-reduced-motion: reduce) { section, #story h1, #story p { animation-duration: .1s !important; animation-delay: 0s !important; } }
+@media (prefers-reduced-motion: reduce) { section, #story h1, #story p, #tutorial h1, #tutorial p span { animation-duration: .1s !important; animation-delay: 0s !important; } }
 /* Entrance and main menu use the user's original images. */
 #portal { inset: 0; display: grid; place-items: center; }
 #portal h1 { font-size: clamp(17px, 2vmin, 25px); margin-top: -1vmin; }

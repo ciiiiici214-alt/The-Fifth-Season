@@ -11,109 +11,94 @@
     spring5: [[.38,.30,.42,.32,1], [.17,.30,.13,.39], [.95,.43,.05,.33]],
     spring6: [[.04,.06,.14,.23,1], [.81,.07,.15,.30,1], [.00,.20,.18,.45], [.42,.31,.13,.33]]
   };
-  const overlap = 112;
+  const padding = 280;
   const landscapes = new WeakMap();
-  const overlay = document.createElement('canvas');
-  const overlayContext = overlay.getContext('2d');
 
-  function drawPlants(ctx, image, name, width, height, time, graded = false) {
-    for (const [index, [x, y, w, h, hanging]] of (patches[name] || []).entries()) {
-      const pw = Math.round(w * width);
-      const ph = Math.round(h * height);
-      overlay.width = pw;
-      overlay.height = ph;
-      if (graded) overlayContext.filter = 'saturate(.81) contrast(.93)';
-      const gust = Math.sin(time * 1.25 + index * 2.1) * 10 + Math.sin(time * 2.3 + index) * 3;
-      for (let row = 0; row < ph; row += 4) {
-        const ratio = row / ph;
-        const offset = gust * Math.pow(hanging ? ratio : 1 - ratio, 1.3);
-        const band = Math.min(4, ph - row);
-        overlayContext.drawImage(image, x * image.width, y * image.height + row / height * image.height,
-          w * image.width, band / height * image.height, offset, row, pw, band);
-      }
-      overlayContext.filter = 'none';
-      if (graded) {
-        overlayContext.globalCompositeOperation = 'source-atop';
-        overlayContext.fillStyle = '#b2bb7824';
-        overlayContext.fillRect(0, 0, pw, ph);
-      }
-      overlayContext.globalCompositeOperation = 'destination-in';
-      for (const [endX, endY] of [[pw, 0], [0, ph]]) {
-        const mask = overlayContext.createLinearGradient(0, 0, endX, endY);
-        mask.addColorStop(0, '#0000');
-        mask.addColorStop(.15, '#000');
-        mask.addColorStop(.85, '#000');
-        mask.addColorStop(1, '#0000');
-        overlayContext.fillStyle = mask;
-        overlayContext.fillRect(0, 0, pw, ph);
-      }
-      ctx.drawImage(overlay, x * width, y * height, pw, ph);
-    }
-  }
-
-  function prepareLandscape(image, width, height, seam) {
+  function prepareLandscape(image, tile, width, height, overlap) {
+    if (landscapes.has(image)) return landscapes.get(image);
     const plate = document.createElement('canvas');
-    plate.width = width + seam;
-    plate.height = height + 2 * 440;
+    plate.width = width;
+    plate.height = height + 2 * padding;
     const paint = plate.getContext('2d');
-    const sky = paint.createLinearGradient(0, 0, 0, plate.height);
-    sky.addColorStop(0, '#b7bd78');
-    sky.addColorStop(.55, '#a0ab63');
-    sky.addColorStop(1, '#535936');
-    paint.fillStyle = sky;
-    paint.fillRect(0, 0, plate.width, plate.height);
-    // Blend generous strips of real artwork into the atmospheric fill. No row is stretched.
-    paint.save();
-    paint.translate(0, 440);
-    paint.scale(1, -1);
-    paint.drawImage(image, 0, 0, image.width, image.height / 3, seam, 0, width, height / 3);
-    paint.restore();
-    paint.save();
-    paint.translate(0, 440 + height);
-    paint.scale(1, -1);
-    paint.drawImage(image, 0, image.height * 2 / 3, image.width, image.height / 3, seam, -height / 3, width, height / 3);
-    paint.restore();
-    for (const [start, end, color] of [[440, 440 - height / 3, '#b7bd78'], [440 + height, 440 + height / 3, '#535936']]) {
-      const fade = paint.createLinearGradient(0, start, 0, end);
-      fade.addColorStop(0, color + '00');
-      fade.addColorStop(1, color);
-      paint.fillStyle = fade;
-      paint.fillRect(seam, Math.min(start, end), width, Math.abs(end - start));
-    }
     paint.filter = 'saturate(.81) contrast(.93)';
-    paint.drawImage(image, seam, 440, width, height);
+    paint.drawImage(image, 0, padding, width, height);
     paint.filter = 'none';
     paint.fillStyle = '#b2bb7824';
-    paint.fillRect(seam, 440, width, height);
-    if (seam) {
-      paint.save();
-      paint.translate(seam * 2, 0);
-      paint.scale(-1, 1);
-      paint.drawImage(plate, seam, 0, seam, plate.height, seam, 0, seam, plate.height);
-      paint.restore();
+    paint.fillRect(0, padding, width, height);
+
+    // Fade the reflected top edge into diffuse canopy light so branches do not repeat.
+    const bottom = padding + height;
+    paint.save();
+    paint.translate(0, 2 * padding);
+    paint.scale(1, -1);
+    paint.drawImage(plate, 0, padding, width, padding, 0, padding, width, padding);
+    paint.restore();
+    const canopy = paint.createLinearGradient(0, 0, 0, padding);
+    canopy.addColorStop(0, '#9da461');
+    canopy.addColorStop(.52, '#a5ae6be8');
+    canopy.addColorStop(.88, '#a9b07155');
+    canopy.addColorStop(1, '#a9b07100');
+    paint.fillStyle = canopy;
+    paint.fillRect(0, 0, width, padding);
+    paint.save();
+    paint.translate(0, 2 * bottom);
+    paint.scale(1, -1);
+    paint.drawImage(plate, 0, bottom - padding, width, padding, 0, bottom - padding, width, padding);
+    paint.restore();
+
+    if (tile.x) {
       paint.globalCompositeOperation = 'destination-in';
-      const edge = paint.createLinearGradient(0, 0, seam, 0);
-      edge.addColorStop(0, '#0000');
-      edge.addColorStop(1, '#000');
-      paint.fillStyle = edge;
-      paint.fillRect(0, 0, plate.width, plate.height);
+      const blend = paint.createLinearGradient(0, 0, width, 0);
+      blend.addColorStop(0, '#0000');
+      blend.addColorStop(overlap / width, '#000');
+      blend.addColorStop(1, '#000');
+      paint.fillStyle = blend;
+      paint.fillRect(0, 0, width, plate.height);
     }
+    landscapes.set(image, plate);
     return plate;
   }
 
-  function drawLandscape(ctx, image, name, x, y, width, height, time, reducedMotion) {
-    const seam = x ? overlap : 0;
-    if (!landscapes.has(image)) landscapes.set(image, prepareLandscape(image, width, height, seam));
-    const plate = landscapes.get(image);
-    ctx.drawImage(plate, x - seam, y - 440);
-    if (!reducedMotion) {
-      ctx.save();
-      ctx.translate(x, y);
-      drawPlants(ctx, image, name, width, height, time, true);
-      ctx.restore();
+  function drawPlants(ctx, image, name, x, y, width, height, time,
+    insetLeft = 0, insetRight = 0, viewLeft = -Infinity, viewRight = Infinity) {
+    const graded = landscapes.get(image);
+    const source = graded || image;
+    const sx = graded ? 1 : image.width / width;
+    const sy = graded ? 1 : image.height / height;
+    for (const [index, [rx, ry, rw, rh, hanging]] of (patches[name] || []).entries()) {
+      const left = Math.max(insetLeft, Math.round(rx * width));
+      const right = Math.min(width - insetRight, Math.round((rx + rw) * width));
+      const w = right - left;
+      if (w < 20 || x + right < viewLeft || x + left > viewRight) continue;
+      const top = Math.round(ry * height);
+      const h = Math.round(rh * height);
+      const half = w / 2;
+      const gust = Math.sin(time * 1.25 + index * 2.1) * 10 + Math.sin(time * 2.3 + index) * 3;
+      const bands = 10;
+      for (let band = 0; band < bands; band++) {
+        const ratio = band / (bands - 1);
+        // Keep all patch edges pinned, with the strongest movement near the free end.
+        const envelope = Math.sin(Math.PI * ratio) * (hanging ? ratio : 1 - ratio);
+        const offset = gust * envelope;
+        const row = top + h * band / bands;
+        const bandHeight = h / bands;
+        const sourceY = row * sy + (graded ? padding : 0);
+        const sh = bandHeight * sy;
+        ctx.drawImage(source, left * sx, sourceY, half * sx, sh, x + left, y + row, half + offset, bandHeight);
+        ctx.drawImage(source, (left + half) * sx, sourceY, half * sx, sh,
+          x + left + half + offset, y + row, half - offset, bandHeight);
+      }
     }
   }
 
+  function drawLandscape(ctx, image, tile, width, height, time, reducedMotion, overlap, viewLeft, viewRight) {
+    const plate = landscapes.get(image) || prepareLandscape(image, tile, width, height, overlap);
+    ctx.drawImage(plate, tile.x, tile.y - padding);
+    if (!reducedMotion) {
+      drawPlants(ctx, image, tile.stage.image, tile.x, tile.y, width, height, time,
+        tile.x ? overlap : 0, overlap, viewLeft, viewRight);
+    }
+  }
   function drawLight(ctx, width, height, time, winter = false) {
     ctx.save();
     const lightX = width * (.73 + Math.sin(time * .22) * .025);
@@ -125,5 +110,5 @@
     ctx.restore();
   }
 
-  root.FifthSeasonSpringFoliage = { drawPlants, drawLandscape, drawLight, overlap };
+  root.FifthSeasonSpringFoliage = { drawPlants, drawLandscape, drawLight, prepareLandscape };
 })(globalThis);
