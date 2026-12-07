@@ -39,10 +39,7 @@
   let cameraGeneration = 0;
   let lastHandFrame = -1;
   let lastDetection = 0;
-  let swipeOrigin = null;
-  let lastAdvance = 0;
   const ring = new globalThis.FifthSeasonInput.ClockwiseRing();
-  const pinch = new globalThis.FifthSeasonInput.PinchConfirm();
   const storyGesture = new globalThis.FifthSeasonInput.FistToOpen();
   const menuButtons = [...document.querySelectorAll('[data-action]')];
   let selectedOption = null;
@@ -53,8 +50,6 @@
   let displayRing = 0;
   let pointer = null;
   let displayedPointer = null;
-  let pinchLock = null;
-  let pinchLockAt = 0;
   let characterStride = 0;
   let lastDrawnRingProgress = -1;
   let movement = 0;
@@ -139,7 +134,6 @@
     keys.clear();
     handDirection = 0;
     movement = 0; hoverCandidate = null;
-    swipeOrigin = null;
     game.dataset.scene = next;
     for (const name of ['portal', 'menu', 'loading', 'title', 'story', 'tutorial', 'mission', 'ending', 'spring-intro']) {
       $('#' + name).hidden = name !== next;
@@ -165,7 +159,7 @@
     }
     $('#finger-light').hidden = true;
     $('#second-light').hidden = true;
-    ring.release(); pinch.reset(); storyGesture.reset(); pinchLock = null; pointer = null;
+    ring.release(); storyGesture.reset(); pointer = null;
     particles.length = 0;
     selectedOption = null;
     menuButtons.forEach(option => option.classList.remove('selected'));
@@ -551,7 +545,7 @@
     if (!image) return;
     ctx.drawImage(image,0,0,width,height);
     if (reducedMotion) return;
-    globalThis.FifthSeasonSpringFoliage.drawFoliage(ctx, intro, width, height, time);
+    if (intro) globalThis.FifthSeasonSpringFoliage.drawPlants(ctx, image, 'spring1', width, height, time);
   }
   function updateSpring(dt) {
     const move=direction();
@@ -587,12 +581,11 @@
     const art = globalThis.FifthSeasonSpringFoliage;
     ctx.save(); ctx.scale(width/spring.tileWidth,height/spring.tileHeight);
     ctx.translate(-springCamera.x,-springCamera.y);
-    for (const [index,tile] of spring.tiles.entries()) {
-      if(tile.x+spring.tileWidth<springCamera.x || tile.x>springCamera.x+spring.tileWidth)continue;
+    for (const tile of spring.tiles) {
+      if(tile.x+spring.tileWidth<springCamera.x || tile.x-art.overlap>springCamera.x+spring.tileWidth)continue;
       const image = backgrounds[tile.stage.image];
       if(!image)continue;
-      art.drawLandscape(ctx,image,tile.x,tile.y,spring.tileWidth,spring.tileHeight);
-      art.drawLilies(ctx,index,tile.x,tile.y,time,reducedMotion);
+      art.drawLandscape(ctx,image,tile.stage.image,tile.x,tile.y,spring.tileWidth,spring.tileHeight,time,reducedMotion);
     }
     spring.worldLeaves.forEach(({x,y,id},i)=>{
       if(x>=springCamera.x-40&&x<=springCamera.x+spring.tileWidth+40&&!springCollected.has(id))drawEmber(x,y,i);
@@ -600,7 +593,6 @@
     drawTraveler(ctx,hero.x,hero.y,1.05,Math.abs(movement)>.02,hero.face);
     drawCat(ctx,companion.x,companion.y,Math.abs(movement)>.02,hero.face,1.1);
     ctx.restore();
-    if (!reducedMotion) art.drawFoliage(ctx, false, width, height, time);
     art.drawLight(ctx,width,height,reducedMotion ? 0 : time);
     $('#spring-stage-title').hidden=!(springIndex===2&&sceneAge>=5);
   }
@@ -668,7 +660,7 @@
     requestAnimationFrame(render);
   }
 
-  function clearInput() { keys.clear(); handDirection = 0; swipeOrigin = null; storyGesture.reset(); }
+  function clearInput() { keys.clear(); handDirection = 0; storyGesture.reset(); }
   addEventListener('keydown', (event) => {
     if (event.code === 'Escape') { saveGame(); setScene('menu'); return; }
     if (scene === 'portal') {
@@ -724,9 +716,8 @@
     $('#camera').title = '开启手势摄像头';
     handDirection = 0;
     handWasPointing = false;
-    swipeOrigin = null;
     $('#finger-light').hidden = true; $('#second-light').hidden = true;
-    ring.release(); pinch.reset();
+    ring.release();
   }
   $('#close-camera').onclick = stopCamera;
 
@@ -788,75 +779,39 @@
         if (!p || document.hidden) {
           if (!handMissingSince) handMissingSince = now;
           if (now - handMissingSince > 160 || document.hidden) handDirection = 0;
-          handWasPointing = false; swipeOrigin = null;
+          handWasPointing = false;
           $('#hand-indicator').textContent = '·';
           $('#finger-light').hidden = true; $('#second-light').hidden = true;
           pointer = null; displayedPointer = null;
-          ring.release(); pinch.reset(); storyGesture.reset();
+          ring.release(); storyGesture.reset();
         } else {
           handMissingSince = 0;
           const extended = [8, 12, 16, 20].map(tip =>
             Math.hypot(p[tip].x - p[0].x, p[tip].y - p[0].y) >
             Math.hypot(p[tip - 2].x - p[0].x, p[tip - 2].y - p[0].y) * 1.18);
           const open = extended.every(Boolean);
-          if (scene === 'story' || scene === 'tutorial') {
-            const fist = extended.every(value => !value);
-            const triggered = storyGesture.update(open ? 'open' : fist ? 'fist' : 'other', now);
+          const fist = extended.every(value => !value);
+          const pose = open ? 'open' : fist ? 'fist' : 'other';
+          if (['portal', 'menu', 'story', 'tutorial', 'mission'].includes(scene)) {
+            if (scene === 'menu' && pose === 'other') {
+              pointer = { x: (1 - p[8].x) * width, y: p[8].y * height };
+              pointAt(pointer.x, pointer.y, now, false);
+            }
+            const triggered = storyGesture.update(sceneAge >= .65 ? pose : null, now);
             $('#hand-indicator').textContent = fist || open ? '→' : '·';
-            if (triggered && sceneAge >= .65) advance();
+            if (triggered) {
+              if (scene === 'portal') setScene('menu');
+              else if (scene === 'menu') activateOption(selectedOption || menuButtons[0]);
+              else advance();
+            }
             requestAnimationFrame(detectHands);
             return;
           }
           const point = extended[0] && !extended[1] && !extended[2] && !extended[3] && p[8].y < p[6].y;
-          const x = 1 - (p[0].x + p[9].x) / 2;
-          if (['portal', 'menu'].includes(scene)) {
-            // Both index tips get a glow; either can select a menu option.
-            const pointing = hands.filter(hand =>
-              Math.hypot(hand[8].x - hand[0].x, hand[8].y - hand[0].y) >
-              Math.hypot(hand[6].x - hand[0].x, hand[6].y - hand[0].y) * 1.12 ||
-              Math.hypot(hand[4].x - hand[8].x, hand[4].y - hand[8].y) < .07);
-            const primary = pointing[0];
-            const closing = hands.some(hand => Math.hypot(hand[4].x - hand[8].x, hand[4].y - hand[8].y) /
-              Math.max(.025, Math.hypot(hand[0].x - hand[9].x, hand[0].y - hand[9].y)) < .6);
-            if (scene === 'menu' && closing && !pinchLock && selectedOption && now - selectedAt < 1800) {
-              pinchLock = selectedOption; pinchLockAt = now;
-            }
-            if (!closing) pinchLock = null;
-            if (primary) {
-              pointer = { x: (1 - primary[8].x) * width, y: primary[8].y * height };
-              if (!pinchLock || scene === 'portal') pointAt(pointer.x, pointer.y, now, true);
-            } else { pointer = null; $('#finger-light').hidden = true; ring.release(); }
-            if (pointing[1]) {
-              const second = pointing[1];
-              const sx = (1 - second[8].x) * width, sy = second[8].y * height;
-              moveLight($('#second-light'), sx, sy);
-              if (scene === 'menu' && !pinchLock) {
-                const button = menuButtons.find(option => {
-                  const rect = option.getBoundingClientRect();
-                  return sx >= rect.left && sx <= rect.right && sy >= rect.top && sy <= rect.bottom;
-                });
-                // Only the primary pointer selects; a second hand cannot steal
-                // the target or bypass the hover dwell during confirmation.
-              }
-            } else $('#second-light').hidden = true;
-            if (scene === 'menu' && pinch.update(hands, now)) {
-              const target = pinchLock && now - pinchLockAt < 2500 ? pinchLock : selectedOption;
-              if (target && now - selectedAt < 2500) activateOption(target);
-            }
-            handDirection = 0;
-            requestAnimationFrame(detectHands);
-            return;
-          }
           handDirection = open ? globalThis.FifthSeasonInput.palmDirection(p, handDirection) : 0;
           if (point && !handWasPointing && ['playing','spring-playing'].includes(scene)) jumpCharacter();
           handWasPointing = point;
           $('#hand-indicator').textContent = point ? '↑' : handDirection < 0 ? '←' : handDirection > 0 ? '→' : '·';
-          if (open && swipeOrigin && now - swipeOrigin.time < 900 && x - swipeOrigin.x > .2 && now - lastAdvance > 1300) {
-            advance(); lastAdvance = now; swipeOrigin = null;
-          } else if (open && (!swipeOrigin || now - swipeOrigin.time > 900)) {
-            swipeOrigin = { x, time: now };
-          }
-          if (!open) swipeOrigin = null;
         }
       }
     } catch (error) {
