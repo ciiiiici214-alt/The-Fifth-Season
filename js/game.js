@@ -1124,17 +1124,14 @@
     else finishGame();
   }
 
-  function skipLevel() {
+  function skipChapter() {
     if (scene === 'playing') setScene('spring-intro');
-    else if (scene === 'spring-playing') {
-      if (springIndex + 1 >= spring.tiles.length) setScene('summer-intro');
-      else {
-        springIndex++;
-        setScene('spring-playing');
-      }
-    } else if (scene === 'summer-playing') nextSummerStage();
-    else if (scene === 'summer-boat') startChapter(0);
-    else if (scene === 'later-playing') nextChapterStage();
+    else if (scene === 'spring-playing') setScene('summer-intro');
+    else if (scene === 'summer-playing' || scene === 'summer-boat') startChapter(0);
+    else if (scene === 'later-playing') {
+      if (chapterIndex === 0) startChapter(1);
+      else finishGame();
+    }
   }
 
   function exitToMenu() {
@@ -1377,7 +1374,7 @@
     stream = null;
     $('#video').srcObject = null;
     $('#camera-panel').hidden = true;
-    $('#camera').title = '开启手势摄像头：比耶跳过当前关卡，双手击掌两下返回主页';
+    $('#camera').title = '开启手势摄像头：比耶进入下一章，双手击掌两下返回主页';
     handDirection = 0;
     handWasPointing = false;
     $('#finger-light').hidden = true; $('#second-light').hidden = true;
@@ -1449,7 +1446,7 @@
           handDirection = 0;
           handWasPointing = false;
           if (action === 'exit') exitToMenu();
-          else skipLevel();
+          else skipChapter();
           if (stream) requestAnimationFrame(detectHands);
           return;
         }

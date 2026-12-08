@@ -38,7 +38,7 @@
       <p><span>Open your palm and tilt it left or right to walk.</span>
       <span>Hold your palm upright to stop. Point up to jump.</span>
       <span>Make a fist, then open your palm to continue.</span>
-      <span>Show a peace sign to skip a level. Clap twice to return to the menu.</span></p>
+      <span>Show a peace sign to skip to the next chapter. Clap twice to return to the menu.</span></p>
     </section>
     <section id="mission" hidden><h1>Collect ten embers and reach the next season</h1></section>
     <section id="spring-intro" hidden>
@@ -70,7 +70,7 @@
     </section>
     <button id="next" hidden aria-label="Continue">→</button>
     <output id="count" hidden aria-label="Embers collected">0 / 10</output>
-    <button id="camera" aria-label="Enable hand gestures" title="开启手势摄像头：比耶跳过当前关卡，双手击掌两下返回主页">
+    <button id="camera" aria-label="Enable hand gestures" title="开启手势摄像头：比耶进入下一章，双手击掌两下返回主页">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>
     </button>
     <div id="camera-panel" hidden>
@@ -93,6 +93,6 @@
   <script defer src="js/interaction.js?v=clap-return"></script>
   <script defer src="js/hand-tracker.js"></script>
   <script defer src="js/audio.js"></script>
-  <script defer src="js/game.js?v=clap-return"></script>
+  <script defer src="js/game.js?v=chapter-skip"></script>
 </body>
 </html>
