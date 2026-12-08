@@ -8,13 +8,16 @@
   let nextGrassStep = 0;
   let music;
   let musicEnabled = false;
+  let musicPriming;
+  let musicPrimed = false;
+  const musicVolume = .34;
 
   function prepareMusic() {
     if (!music && root.Audio) {
       music = new root.Audio('assets/background-music.m4a');
       music.preload = 'auto';
       music.loop = true;
-      music.volume = .34;
+      music.volume = musicVolume;
     }
   }
 
@@ -22,16 +25,34 @@
     musicEnabled = enabled;
     if (enabled) {
       prepareMusic();
-      if (music?.paused) music.play().catch(() => {});
+      if (music && !musicPriming) music.play().catch(() => {});
     } else if (music) {
       music.pause();
       music.currentTime = 0;
     }
   }
 
+  function primeMusic() {
+    if (!music || musicPrimed || musicPriming) return;
+    // Hand recognition enters the menu from an animation frame, after browser activation.
+    music.volume = 0;
+    if (music.volume !== 0) music.muted = true;
+    musicPriming = music.play().then(() => {
+      musicPrimed = true;
+    }).catch(() => {}).finally(() => {
+      musicPriming = null;
+      if (!musicEnabled) music.pause();
+      music.currentTime = 0;
+      music.volume = musicVolume;
+      music.muted = false;
+      if (musicEnabled && music.paused) music.play().catch(() => {});
+    });
+  }
+
   function unlock() {
     prepareMusic();
     if (musicEnabled && music?.paused) music.play().catch(() => {});
+    else if (!musicEnabled) primeMusic();
     const AudioContext = root.AudioContext || root.webkitAudioContext;
     if (!AudioContext) return;
     try {

@@ -1272,6 +1272,7 @@
 
   function clearInput() { keys.clear(); handDirection = 0; storyGesture.reset(); }
   addEventListener('pointerdown', audio.unlock);
+  addEventListener('pointerup', audio.unlock);
   addEventListener('keydown', (event) => {
     audio.unlock();
     if (event.code === 'Escape') { saveGame(); setScene('menu'); return; }
@@ -1336,6 +1337,7 @@
   $('#close-camera').onclick = stopCamera;
 
   $('#camera').onclick = async () => {
+    audio.unlock();
     if (cameraBusy) return;
     if (stream) { stopCamera(); return; }
     cameraBusy = true;
