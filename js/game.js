@@ -16,9 +16,6 @@
   let stoneX;
   const autumn = globalThis.FifthSeasonAutumn;
   let mechanismState = autumn.create();
-  let treeHandX = null;
-  let treeShake = 0;
-  let treeInputAt = 0;
   const fistPush = new globalThis.FifthSeasonInput.FistPush();
   let chapterBlend = null;
   const chapterLeaves = new Set();
@@ -1164,8 +1161,6 @@
     const deck = autumn.surface(stage.mechanism, mechanismState);
     summer.place(hero, deck ? { ...stage, surfaces: [...stage.surfaces, deck] } : stage,
       x, Number.isFinite(y) ? y : undefined);
-    treeHandX = null;
-    treeShake = 0;
     const stone = stage.stone;
     if (stone && hero.y > stone.y + 3 && hero.x > stoneX - 9 && hero.x < stoneX + stone.width + 9) {
       summer.place(hero, stage, stoneX - 9);
@@ -1183,11 +1178,6 @@
     return later.chapters[chapterIndex].stages[chapterStage].stone;
   }
 
-  function atAutumnTree() {
-    return scene === 'later-playing' && later.chapters[chapterIndex].stages[chapterStage].mechanism === 'tree' &&
-      hero.grounded && Math.abs(hero.x - 650) <= 120;
-  }
-
   function chapterLeaf(stage, index, x, y, blockX = stoneX, state = mechanismState) {
     if (stage.stone && index === 1) return [x + blockX - stage.stone.x, y];
     if (stage.mechanism === 'seesaw' && index === 1) {
@@ -1202,11 +1192,7 @@
     const stage = chapter.stages[chapterStage];
     if (!backgrounds[stage.image]) return;
     const pushing = stage.stone && (fistPush.active || keys.has('ShiftLeft') || keys.has('ShiftRight'));
-    const atTree = atAutumnTree();
-    const shake = atTree ? (keys.has('KeyQ') ? -1 : keys.has('KeyE') ? 1 :
-      time - treeInputAt < .18 ? treeShake : 0) : 0;
-    const move = atTree && shake && !keys.has('ArrowRight') && !keys.has('ArrowLeft') ? 0 :
-      direction() || (stage.stone && fistPush.active ? 1 : 0);
+    const move = direction() || (stage.stone && fistPush.active ? 1 : 0);
     if (move) hero.face = move;
     movement += (move - movement) * (1 - Math.exp(-dt * 16));
     if (Math.abs(movement) < .005) movement = 0;
@@ -1218,7 +1204,7 @@
     } else summerJumpBuffer = Math.max(0, summerJumpBuffer - dt);
     const { x, grounded } = hero;
     const stone = stage.stone;
-    const board = autumn.advance(stage.mechanism, mechanismState, hero, companion, shake, dt);
+    const board = autumn.advance(stage.mechanism, mechanismState, hero, companion, dt);
     const movingSurface = stone ? [stoneX, stoneX + stone.width, stone.y, stone.y] : board;
     const collisionStage = movingSurface ? { ...stage, surfaces: [...stage.surfaces, movingSurface] } : stage;
     spring.step(hero, movement, dt, collisionStage);
@@ -1234,7 +1220,7 @@
       if (Math.abs(hero.y - deckY(hero.x)) < 3) companion.y = deckY(companion.x);
     }
     if (stage.mechanism) game.dataset.mechanismMotion =
-      (stage.mechanism === 'tree' ? mechanismState.sway : stage.mechanism === 'lift' ? mechanismState.drop : mechanismState.angle).toFixed(3);
+      (stage.mechanism === 'lift' ? mechanismState.drop : mechanismState.angle).toFixed(3);
     if (hero.y > summer.height + 24) placeChapterPlayer();
     for (const [index, [lx, ly]] of stage.leaves.entries()) {
       const id = summer.leafId(chapterStage, index);
@@ -1275,7 +1261,8 @@
       const stone = stage.stone;
       if (stone) ctx.drawImage(image, stone.x, stone.y, stone.width, stone.height,
         blockX, stone.y, stone.width, stone.height);
-      if (stage.mechanism) autumn.draw(ctx, image, plate, stage.mechanism, state);
+      if (stage.mechanism) autumn.draw(ctx, image, stage.mechanism, state);
+      if (stage.fallingLeaves && !reducedMotion) autumn.drawFallingLeaves(ctx, time);
       if (!actors) return;
       stage.leaves.forEach(([x, y], index) => {
         const [leafX, leafY] = chapterLeaf(stage, index, x, y, blockX, state);
@@ -1439,8 +1426,6 @@
   canvas.addEventListener('pointercancel', () => { draggingRing = false; ring.release(); });
 
   function stopCamera() {
-    treeHandX = null;
-    treeShake = 0;
     fistPush.reset();
     levelGestures.reset();
     storyGesture.reset();
@@ -1525,8 +1510,6 @@
           return;
         }
         if (!p || document.hidden) {
-          treeHandX = null;
-          treeShake = 0;
           fistPush.reset();
           if (!handMissingSince) handMissingSince = now;
           if (now - handMissingSince > 160 || document.hidden) handDirection = 0;
@@ -1540,14 +1523,6 @@
           handMissingSince = 0;
           const extended = globalThis.FifthSeasonInput.extendedFingers(p);
           const open = extended.every(Boolean);
-          if (open && atAutumnTree()) {
-            const x = 1 - p[9].x;
-            if (treeHandX !== null && Math.abs(x - treeHandX) >= .013) {
-              treeShake = Math.max(-1, Math.min(1, (x - treeHandX) * 24));
-              treeInputAt = time;
-            }
-            treeHandX = x;
-          } else treeHandX = null;
           const fist = extended.every(value => !value);
           fistPush.update(1 - p[9].x, scene === 'later-playing' && !!currentStone() && fist);
           const pose = open ? 'open' : fist ? 'fist' : 'other';

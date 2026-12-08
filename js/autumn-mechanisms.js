@@ -5,7 +5,7 @@
   const beam = { left: 360, right: 756, slope: -.155 };
   const lift = { left: 840, right: 946, y: 501 };
 
-  function create() { return { angle: 0, drop: 0, sway: 0 }; }
+  function create() { return { angle: 0, drop: 0 }; }
 
   function surface(kind, state) {
     if (kind === 'seesaw') {
@@ -24,13 +24,9 @@
     return actor.x >= deck[0] && actor.x <= deck[1] && Math.abs(actor.y - heightAt(deck, actor.x)) < 4;
   }
 
-  function advance(kind, state, hero, cat, shake, dt) {
+  function advance(kind, state, hero, cat, dt) {
     const deck = surface(kind, state);
     const ease = 1 - Math.exp(-dt * 4);
-    if (kind === 'tree') {
-      state.sway += (shake * 18 - state.sway) * (1 - Math.exp(-dt * 11));
-      return null;
-    }
     if (!deck) return null;
     const heroOn = hero.grounded && onPlatform(hero, deck);
     const catOn = heroOn && onPlatform(cat, deck);
@@ -93,7 +89,7 @@
     }
   }
 
-  function draw(ctx, image, plate, kind, state) {
+  function draw(ctx, image, kind, state) {
     if (kind === 'seesaw') {
       ctx.save();
       ctx.translate(pivot.x, pivot.y);
@@ -110,17 +106,30 @@
       ctx.lineTo(851, 514 + state.drop);
       ctx.stroke();
       copyShape(ctx, image, liftOutline, 0, state.drop);
-    } else if (kind === 'tree' && Math.abs(state.sway) > .2) {
-      const x = 485, y = 315, w = 433, h = 376, bands = 26;
-      for (let i = 0; i < bands; i++) {
-        const t = i / (bands - 1);
-        const offset = state.sway * Math.sin(Math.PI * t) * (1 - t);
-        const row = y + i * h / bands;
-        ctx.drawImage(plate, x, row, w / 2, h / bands, x, row, w / 2 + offset, h / bands);
-        ctx.drawImage(plate, x + w / 2, row, w / 2, h / bands, x + w / 2 + offset, row, w / 2 - offset, h / bands);
-      }
     }
   }
 
-  root.FifthSeasonAutumn = { create, advance, surface, clearActors, draw };
+  const leafColors = ['#ae293e', '#e34b38', '#f39049', '#ffc064'];
+  function drawFallingLeaves(ctx, time) {
+    for (let i = 0; i < 15; i++) {
+      const duration = 4.6 + (i % 5) * .55;
+      const t = (time / duration + i / 15) % 1;
+      const x = 527 + (i * 73 % 345) + t * 34 + Math.sin(t * 9 + i) * 13;
+      const y = 366 + (i * 37 % 155) + t * (318 - i * 37 % 155);
+      ctx.save();
+      ctx.globalAlpha *= Math.min(1, t * 12, (1 - t) * 9) * .85;
+      ctx.translate(x, y);
+      ctx.rotate(i + t * (4 + i % 3));
+      ctx.scale(.48 + .52 * Math.abs(Math.cos(t * 12 + i)), 1);
+      ctx.fillStyle = leafColors[i % leafColors.length];
+      ctx.beginPath();
+      ctx.moveTo(-5, 0);
+      ctx.quadraticCurveTo(-1, -4, 5, -1);
+      ctx.quadraticCurveTo(1, 4, -5, 0);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  root.FifthSeasonAutumn = { create, advance, surface, clearActors, draw, drawFallingLeaves };
 })(globalThis);
