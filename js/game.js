@@ -17,7 +17,10 @@
     'summer-intro', 'summer-playing', 'summer-boat'];
   let summerIndex = 0;
   const summerCollected = new Set();
-  let summerBoatTime = 0;
+  let boatX = summer.boat.start;
+  let boatSpeed = 0;
+  let boatFacing = 1;
+  let boatArrival = 0;
   let summerBlend = null;
   let summerFocus = { x: 0, y: 0 };
   let summerJumpBuffer = 0;
@@ -92,7 +95,7 @@
   }
   function saveGame() {
     if (springPreview || summerPreview || !savedScenes.includes(scene)) return;
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ scene, x: hero.x, y: hero.y, springIndex, summerIndex,
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ scene, x: hero.x, y: hero.y, boatX, springIndex, summerIndex,
       collected: [...collected], springCollected: [...springCollected], summerCollected: [...summerCollected] })); } catch { /* Private mode can disable storage. */ }
   }
   function chooseOption(button) {
@@ -127,7 +130,7 @@
           if (spring.leafIds.includes(id)) springCollected.add(id);
         }
       }
-      setScene(save.scene, save.x, save.y);
+      setScene(save.scene, save.scene === 'summer-boat' ? save.boatX : save.x, save.y);
       if (save.scene === 'playing') {
         hero.x = Math.max(30, Math.min(level.width - 30, save.x));
         save.collected.filter(i => Number.isInteger(i) && i >= 0 && i < level.embers.length).forEach(i => collected.add(i));
@@ -175,11 +178,14 @@
       $('#' + name).hidden = name !== next;
     }
     $('#next').hidden = !['story', 'tutorial', 'mission'].includes(next);
-    $('#camera').hidden = ['loading', 'title', 'ending', 'summer-board', 'summer-boat'].includes(next);
+    const aboard = next === 'summer-boat';
+    $('#camera').hidden = ['loading', 'title', 'ending', 'summer-board'].includes(next);
     $('#count').hidden = !playableScenes.includes(next);
-    $('#touch').hidden = !playableScenes.includes(next);
+    $('#touch').hidden = !playableScenes.includes(next) && !aboard;
+    $('#boat-hint').hidden = !aboard;
     const phone = $('#summer-phone');
-    phone.hidden = !['summer-intro', 'summer-playing'].includes(next);
+    phone.hidden = !['summer-intro', 'summer-playing', 'summer-boat'].includes(next);
+    $('#summer-phone-help').textContent = aboard ? '手机可用屏幕上的左右方向键划船。' : '手机可用屏幕上的方向键行走，向上箭头跳跃。';
     phone.setAttribute('aria-expanded', 'false');
     $('#summer-phone-help').hidden = true;
     if (!summerScenes.includes(next)) game.classList.remove('show-summer-touch');
@@ -212,9 +218,13 @@
       placeSummerPlayer(resumeX, resumeY);
       updateCount();
     }
-    if (next === 'summer-boat') {
+    if (aboard) {
       loadSummer();
-      summerBoatTime = 0;
+      boatX = Number.isFinite(resumeX) ? Math.max(summer.boat.start - 125, Math.min(summer.boat.end, resumeX)) : summer.boat.start;
+      boatSpeed = 0;
+      boatFacing = 1;
+      boatArrival = 0;
+      game.dataset.boatX = boatX.toFixed(1);
     }
     $('#finger-light').hidden = true;
     $('#second-light').hidden = true;
@@ -270,7 +280,7 @@
   function characterAtlas() {
     const image = backgrounds.characters;
     if (!image) return null;
-    const season = scene === 'spring-playing' ? 'spring' : scene === 'summer-playing' ? 'summer' : 'winter';
+    const season = scene === 'spring-playing' ? 'spring' : summerScenes.includes(scene) ? 'summer' : 'winter';
     if (!characterAtlases[season]) {
       const atlas = document.createElement('canvas');
       atlas.width = image.width;
@@ -707,7 +717,7 @@
     if (Math.abs(movement) < .005) movement = 0;
     const { x, grounded } = hero;
     step(hero, movement, dt);
-    playFootsteps(x, grounded, 'snow', 70);
+    playFootsteps(x, grounded, 'snow', 88);
     level.embers.forEach((ember, index) => {
       if (!collected.has(index) && Math.hypot(hero.x - ember.x, hero.y - 42 - ember.y) < 48) {
         collected.add(index);
@@ -756,7 +766,7 @@
     if (Math.abs(movement) < .005) movement = 0;
     const { x: startX, grounded } = hero;
     spring.step(hero,movement,dt,spring.world);
-    playFootsteps(startX, grounded, 'grass', 70);
+    playFootsteps(startX, grounded, 'grass', 88);
     springIndex = spring.tileIndex(hero.x);
     const tile = spring.tiles[springIndex];
     characterStride+=Math.abs(movement)*220*dt;
@@ -835,7 +845,7 @@
     } else summerJumpBuffer = Math.max(0, summerJumpBuffer - dt);
     const { x: startX, grounded } = hero;
     spring.step(hero, movement, dt, stage);
-    playFootsteps(startX, grounded, 'stone', 48);
+    playFootsteps(startX, grounded, 'grass', 64);
     characterStride += Math.abs(movement) * stage.speed * dt;
     updateCompanion(dt, 33);
     const ground = summer.groundAt(stage, companion.x, hero.y);
@@ -954,24 +964,57 @@
       ctx.fillStyle = `rgba(0,0,0,${Math.min(1, sceneAge / .7)})`;
       ctx.fillRect(0, 0, width, height);
       if (sceneAge > 1.15) setScene('summer-boat');
+    } else renderBoat(dt);
+  }
+
+  function renderBoat(dt) {
+    const image = summerImage(4) || summerImage(5);
+    if (!image) return;
+    const { start, end, speed } = summer.boat;
+    if (boatX < end) {
+      const steer = direction();
+      if (steer) boatFacing = steer;
+      boatSpeed += (steer * speed - boatSpeed) * (1 - Math.exp(-dt * (steer ? 4 : 8)));
+      if (Math.abs(boatSpeed) < .5) boatSpeed = 0;
+      boatX = Math.max(start - 125, Math.min(end, boatX + boatSpeed * dt));
     } else {
-      const frame = summerBoatTime >= 4.5 ? 5 : 4;
-      const image = summerImage(frame);
-      if (!image) return;
-      summerBoatTime += dt;
-      const drift = reducedMotion ? 0 : Math.min(1, summerBoatTime / 10);
-      drawSummerImage(image, summer.boatStars, 550 + drift * 155, 1 + drift * .045);
-      if (summerBoatTime > 9) {
-        ctx.fillStyle = `rgba(0,0,0,${Math.min(1, (summerBoatTime - 9) / 1.3)})`;
-        ctx.fillRect(0, 0, width, height);
-      }
-      if (summerBoatTime > 10.3) {
-        setScene('ending');
-        if (!springPreview && !summerPreview) {
-          try { localStorage.removeItem(SAVE_KEY); } catch { /* Optional storage. */ }
-        }
+      boatSpeed = 0;
+      boatArrival += dt;
+    }
+    if (boatSpeed) $('#boat-hint').hidden = true;
+    game.dataset.boatX = boatX.toFixed(1);
+    const { lake, hull } = summer.boatPlate(image);
+    drawSummerImage(lake, summer.boatStars, boatX, 1, () => drawBoat(hull), summer.boat.waterline);
+    if (boatArrival > 0) {
+      ctx.fillStyle = `rgba(0,0,0,${Math.min(1, boatArrival / 1.2)})`;
+      ctx.fillRect(0, 0, width, height);
+    }
+    if (boatArrival > 1.2) {
+      setScene('ending');
+      if (!springPreview && !summerPreview) {
+        try { localStorage.removeItem(SAVE_KEY); } catch { /* Optional storage. */ }
       }
     }
+  }
+
+  function drawBoat(hull) {
+    const bob = reducedMotion ? 0 : Math.sin(time * 2.1) * 2;
+    ctx.save();
+    ctx.translate(boatX, summer.boat.waterline);
+    ctx.fillStyle = '#08265266';
+    ctx.beginPath(); ctx.ellipse(0, 4, 94, 5, 0, 0, Math.PI * 2); ctx.fill();
+    if (Math.abs(boatSpeed) > 8 && !reducedMotion) {
+      ctx.strokeStyle = '#a3e1ff50';
+      for (let i = 0; i < 3; i++) {
+        const x = -boatFacing * (82 + i * 18 + Math.sin(time * 5 + i) * 6);
+        ctx.beginPath(); ctx.ellipse(x, 5 + i * 3, 24 - i * 3, 3, 0, 0, Math.PI); ctx.stroke();
+      }
+    }
+    ctx.translate(0, bob);
+    drawTraveler(ctx, 3, -17, .54, false, boatFacing);
+    drawCat(ctx, 40, -16, false, boatFacing, .59);
+    ctx.drawImage(hull, -103, -29);
+    ctx.restore();
   }
 
   function jumpCharacter() {
@@ -982,7 +1025,7 @@
         hero.grounded = false;
       }
     }
-    else jump(hero);
+    else if (scene === 'playing') jump(hero);
   }
   function render(now) {
     const renderStart = performance.now();

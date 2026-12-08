@@ -47,6 +47,8 @@
     [159, 325], [382, 361], [592, 279], [774, 378], [1064, 326], [1196, 281]];
   const boatStars = [[232, 37], [312, 19], [374, 181], [1060, 33], [1118, 37], [1159, 111], [1250, 21]];
   const plates = new WeakMap();
+  const boatPlates = new WeakMap();
+  const boat = { start: 310, end: 1080, waterline: 596, speed: 145 };
   const jumpVelocity = -700;
 
   function leafId(stage, leaf) { return `${stage}:${leaf}`; }
@@ -81,14 +83,14 @@
     return canvas;
   }
 
-  function featherPatch(ctx, image, [x, y, w, h]) {
+  function featherPatch(ctx, image, [x, y, w, h], sourceX = x + w, feather = 6) {
     const patch = document.createElement('canvas');
     patch.width = w;
     patch.height = h;
     const paint = patch.getContext('2d');
-    paint.drawImage(image, x + w, y, w, h, 0, 0, w, h);
+    paint.drawImage(image, sourceX, y, w, h, 0, 0, w, h);
     paint.globalCompositeOperation = 'destination-in';
-    for (const [dx, dy, edge] of [[w, 0, 6 / w], [0, h, 5 / h]]) {
+    for (const [dx, dy, edge] of [[w, 0, feather / w], [0, h, Math.min(feather, h / 3) / h]]) {
       const mask = paint.createLinearGradient(0, 0, dx, dy);
       mask.addColorStop(0, '#0000');
       mask.addColorStop(edge, '#000');
@@ -98,6 +100,35 @@
       paint.fillRect(0, 0, w, h);
     }
     ctx.drawImage(patch, x, y);
+  }
+
+  function boatPlate(image) {
+    if (boatPlates.has(image)) return boatPlates.get(image);
+    const lake = document.createElement('canvas');
+    lake.width = width;
+    lake.height = height;
+    const painter = lake.getContext('2d');
+    painter.drawImage(image, 0, 0);
+    featherPatch(painter, image, [184, 516, 247, 169], 628, 25);
+
+    const hull = document.createElement('canvas');
+    hull.width = 206;
+    hull.height = 38;
+    const ink = hull.getContext('2d');
+    ink.beginPath();
+    ink.moveTo(5, 7);
+    ink.bezierCurveTo(23, -1, 35, 3, 50, 10);
+    ink.bezierCurveTo(77, 17, 93, 1, 126, 7);
+    ink.bezierCurveTo(152, 16, 187, 10, 202, 7);
+    ink.bezierCurveTo(188, 17, 176, 35, 153, 35);
+    ink.lineTo(55, 35);
+    ink.bezierCurveTo(34, 35, 21, 20, 5, 7);
+    ink.closePath();
+    ink.clip();
+    ink.drawImage(image, -207, -567);
+    const result = { lake, hull };
+    boatPlates.set(image, result);
+    return result;
   }
 
   function drawStars(ctx, points, time, reducedMotion) {
@@ -114,5 +145,6 @@
     ctx.restore();
   }
 
-  root.FifthSeasonSummer = { width, height, stages, files, introStars, boatStars, jumpVelocity, leafIds, leafId, place, groundAt, walkingPlate, drawStars };
+  root.FifthSeasonSummer = { width, height, stages, files, introStars, boatStars, jumpVelocity,
+    leafIds, leafId, place, groundAt, walkingPlate, boat, boatPlate, drawStars };
 })(globalThis);

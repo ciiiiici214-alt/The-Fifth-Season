@@ -113,6 +113,8 @@ video { width: 100%; display: block; transform: scaleX(-1); opacity: .7; }
 #game[data-scene="summer-playing"] #count { right: calc(4% + 55px); }
 #summer-phone-help { position: absolute; top: calc(3% + 48px); right: 4%; max-width: min(76vw, 270px); padding: 9px 12px; border-radius: 6px; background: #05152de8; font: 14px/1.5 system-ui, sans-serif; }
 #game.show-summer-touch #touch:not([hidden]) { display: flex; }
+#boat-hint { position: absolute; bottom: 8%; left: 12%; right: 12%; text-align: center; font: 14px/1.5 system-ui, sans-serif; text-shadow: 0 1px 6px #061224; pointer-events: none; }
+#game[data-scene="summer-boat"] #touch [data-key="Space"] { display: none; }
 @media (prefers-reduced-motion: reduce) {
   #summer-intro h1, #summer-intro p { animation-duration: .1s; animation-delay: 0s; }
 }
