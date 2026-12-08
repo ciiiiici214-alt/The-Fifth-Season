@@ -9,6 +9,8 @@
   const { level, step, jump } = globalThis.FifthSeasonLevel;
   const spring = globalThis.FifthSeasonSpring;
   const summer = globalThis.FifthSeasonSummer;
+  const audio = globalThis.FifthSeasonAudio;
+  let footstepDistance = 0;
   const summerScenes = ['summer-intro', 'summer-playing', 'summer-board', 'summer-boat'];
   const playableScenes = ['playing', 'spring-playing', 'summer-playing'];
   const savedScenes = ['story', 'tutorial', 'mission', 'playing', 'spring-intro', 'spring-playing',
@@ -162,6 +164,7 @@
     scene = next;
     if (usedLowerBudget !== (next.startsWith('spring-') || summerScenes.includes(next))) resize();
     sceneAge = 0;
+    footstepDistance = 0;
     fade = next === 'loading' ? 0 : 1;
     keys.clear();
     handDirection = 0;
@@ -553,6 +556,7 @@
     $('#count').innerHTML = `<span class="leaf-total">${picked.size} / ${leaves.length}</span><span class="leaf-slots" aria-hidden="true">${leaves.map(id => `<i class="${picked.has(id) ? 'found' : ''}"></i>`).join('')}</span>`;
   }
   function collectibleBurst(x, y) {
+    audio.leaf();
     for (let i = 0; i < 9; i++) {
       const a = i / 9 * Math.PI * 2;
       particles.push({ x, y, vx: Math.cos(a) * 34, vy: Math.sin(a) * 25 - 25, age: 0 });
@@ -685,13 +689,25 @@
     if (!moving && Math.abs(companion.y - hero.y) < 1) companion.y = hero.y;
   }
 
+  function playFootsteps(startX, wasGrounded, surface, spacing) {
+    if (!hero.grounded) { footstepDistance = 0; return; }
+    if (!wasGrounded) { audio.step(surface, true); footstepDistance = 0; return; }
+    footstepDistance += Math.abs(hero.x - startX);
+    if (footstepDistance >= spacing) {
+      audio.step(surface, false);
+      footstepDistance -= spacing;
+    }
+  }
+
   function update(dt) {
     if (scene !== 'playing') return;
     const move = direction();
     if (move) hero.face = move;
     movement += (move - movement) * (1 - Math.exp(-dt * 16));
     if (Math.abs(movement) < .005) movement = 0;
+    const { x, grounded } = hero;
     step(hero, movement, dt);
+    playFootsteps(x, grounded, 'snow', 70);
     level.embers.forEach((ember, index) => {
       if (!collected.has(index) && Math.hypot(hero.x - ember.x, hero.y - 42 - ember.y) < 48) {
         collected.add(index);
@@ -738,7 +754,9 @@
     if(move)hero.face=move;
     movement+=(move-movement)*(1-Math.exp(-dt*16));
     if (Math.abs(movement) < .005) movement = 0;
+    const { x: startX, grounded } = hero;
     spring.step(hero,movement,dt,spring.world);
+    playFootsteps(startX, grounded, 'grass', 70);
     springIndex = spring.tileIndex(hero.x);
     const tile = spring.tiles[springIndex];
     characterStride+=Math.abs(movement)*220*dt;
@@ -752,6 +770,7 @@
       if (springCollected.has(id) || Math.hypot(hero.x - x, hero.y - 42 - y) >= 48) return;
       springCollected.add(id);
       updateCount();
+      audio.leaf();
       saveGame();
     });
     const target = springCameraTarget(view);
@@ -793,6 +812,7 @@
     hero.face = 1;
     summerJumpBuffer = 0;
     summerGroundGrace = 0;
+    footstepDistance = 0;
     companion.x = hero.x - 33;
     companion.y = hero.y;
     summerFocus = { x: hero.x, y: hero.y };
@@ -813,7 +833,9 @@
       summerJumpBuffer = 0;
       summerGroundGrace = 0;
     } else summerJumpBuffer = Math.max(0, summerJumpBuffer - dt);
+    const { x: startX, grounded } = hero;
     spring.step(hero, movement, dt, stage);
+    playFootsteps(startX, grounded, 'stone', 48);
     characterStride += Math.abs(movement) * stage.speed * dt;
     updateCompanion(dt, 33);
     const ground = summer.groundAt(stage, companion.x, hero.y);
@@ -1029,7 +1051,9 @@
   }
 
   function clearInput() { keys.clear(); handDirection = 0; storyGesture.reset(); }
+  addEventListener('pointerdown', audio.unlock);
   addEventListener('keydown', (event) => {
+    audio.unlock();
     if (event.code === 'Escape') { saveGame(); setScene('menu'); return; }
     if (scene === 'portal') {
       if (event.code === 'Enter') { event.preventDefault(); setScene('menu'); }

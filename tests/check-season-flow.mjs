@@ -39,7 +39,7 @@ const runtime = vm.createContext({
   addEventListener: (type, callback) => listeners.set(type, callback),
   requestAnimationFrame: callback => frames.push(callback)
 });
-for (const file of ['level', 'spring', 'spring-foliage', 'summer', 'interaction', 'game']) {
+for (const file of ['level', 'spring', 'spring-foliage', 'summer', 'interaction', 'audio', 'game']) {
   vm.runInContext(readFileSync(new URL(`../js/${file}.js`, import.meta.url), 'utf8'), runtime);
 }
 let time = 0;
@@ -84,6 +84,22 @@ assert.match(element('#count').innerHTML, /1 \/ 8/, 'Spring pickup persists acro
 console.log('PASS: normal winter Continue → winter exit → timed spring intro → spring pickup and save');
 
 const summer = runtime.FifthSeasonSummer;
+const catCliffs = summer.stages[1];
+for (const [fromX, toMin, toMax, landingY] of [
+  [200, 380, 430, 336],
+  [410, 645, 705, 474],
+  [690, 898, 970, 496]
+]) {
+  const traveler = {};
+  summer.place(traveler, catCliffs, fromX);
+  traveler.vy = summer.jumpVelocity;
+  for (let frame = 0; frame < 240; frame++) {
+    runtime.FifthSeasonSpring.step(traveler, 1, 1 / 120, catCliffs);
+    if (traveler.grounded) break;
+  }
+  assert.ok(traveler.grounded && traveler.x >= toMin && traveler.x <= toMax &&
+    Math.abs(traveler.y - landingY) <= 2, `The cat-cliff route lands safely from x=${fromX}`);
+}
 for (const [index, stage] of summer.stages.entries()) {
   const player = {};
   summer.place(player, stage);
