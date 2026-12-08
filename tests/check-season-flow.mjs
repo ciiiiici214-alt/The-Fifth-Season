@@ -47,7 +47,7 @@ runtime.FifthSeasonClap = {
     return () => { microphoneStopped++; };
   }
 };
-for (const file of ['level', 'spring', 'spring-foliage', 'summer', 'final-chapters', 'interaction', 'audio', 'game']) {
+for (const file of ['level', 'spring', 'spring-foliage', 'summer', 'final-chapters', 'autumn-mechanisms', 'interaction', 'audio', 'game']) {
   vm.runInContext(readFileSync(new URL(`../js/${file}.js`, import.meta.url), 'utf8'), runtime);
 }
 let time = 0;
@@ -137,8 +137,10 @@ for (const { stage, name, jump: velocity, fall, pickup } of routes) {
         const next = { ...state.player };
         let leaves = state.leaves;
         if (jump) { next.vy = velocity; next.grounded = false; }
+        const deck = runtime.FifthSeasonAutumn.surface(stage.mechanism, runtime.FifthSeasonAutumn.create());
+        const collision = deck ? { ...stage, surfaces: [...stage.surfaces, deck] } : stage;
         for (let frame = 0; frame < 240; frame++) {
-          runtime.FifthSeasonSpring.step(next, direction, 1 / 120, stage);
+          runtime.FifthSeasonSpring.step(next, direction, 1 / 120, collision);
           stage.leaves.forEach(([x, y], leaf) => {
             if (Math.hypot(next.x - x, next.y - 24 - y) <= pickup) leaves |= 1 << leaf;
           });
@@ -253,4 +255,20 @@ key('Escape');
 buttons[1].onclick();
 tick(.2);
 assert.equal(Number(game.dataset.stoneX), pushedStone, 'Continue retains the stone position');
+const { create, advance, surface } = runtime.FifthSeasonAutumn;
+const balance = create();
+const deck = surface('seesaw', balance);
+const rider = { x: 700, y: deck[2] + (deck[3] - deck[2]) * (700 - deck[0]) / (deck[1] - deck[0]), grounded: true };
+const empty = { x: 90, y: 615 };
+advance('seesaw', balance, rider, empty, 0, .25);
+assert.ok(balance.angle > 0, 'Weight on the right lowers that end');
+const platform = create();
+const lifted = { x: 893, y: 501, grounded: true };
+advance('lift', platform, lifted, empty, 0, .25);
+assert.ok(platform.drop > 0 && lifted.y > 501, 'The rider moves down with the weighted platform');
+const tree = create();
+advance('tree', tree, rider, empty, 1, .2);
+assert.ok(tree.sway > 0);
+advance('tree', tree, rider, empty, -1, .2);
+assert.ok(tree.sway < 0, 'The canopy follows both directions of the shake');
 console.log('PASS: summer through autumn and the final chapter, all leaf routes, and interactive boat');
