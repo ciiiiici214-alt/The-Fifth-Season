@@ -13,6 +13,8 @@
   const laterScenes = ['later-intro', 'later-playing'];
   let chapterIndex = 0;
   let chapterStage = 0;
+  let stoneX;
+  const fistPush = new globalThis.FifthSeasonInput.FistPush();
   let chapterBlend = null;
   const chapterLeaves = new Set();
   const chapterPlates = new WeakMap();
@@ -107,7 +109,7 @@
   function saveGame() {
     if (springPreview || summerPreview || laterPreview || !savedScenes.includes(scene)) return;
     try { localStorage.setItem(SAVE_KEY, JSON.stringify({ scene, x: hero.x, y: hero.y, boatX, springIndex, summerIndex,
-      chapterIndex, chapterStage, chapterLeaves: [...chapterLeaves],
+      chapterIndex, chapterStage, stoneX, chapterLeaves: [...chapterLeaves],
       collected: [...collected], springCollected: [...springCollected], summerCollected: [...summerCollected] })); } catch { /* Private mode can disable storage. */ }
   }
   function chooseOption(button) {
@@ -151,7 +153,7 @@
           if (spring.leafIds.includes(id)) springCollected.add(id);
         }
       }
-      setScene(save.scene, save.scene === 'summer-boat' ? save.boatX : save.x, save.y);
+      setScene(save.scene, save.scene === 'summer-boat' ? save.boatX : save.x, save.y, save.stoneX);
       if (save.scene === 'playing') {
         hero.x = Math.max(30, Math.min(level.width - 30, save.x));
         save.collected.filter(i => Number.isInteger(i) && i >= 0 && i < level.embers.length).forEach(i => collected.add(i));
@@ -183,7 +185,7 @@
   resize();
   addEventListener('resize', resize);
 
-  function setScene(next, resumeX, resumeY) {
+  function setScene(next, resumeX, resumeY, resumeStoneX) {
     if (scene === 'portal' && next === 'menu') audio.setMusic(true);
     else if (next === 'portal') audio.setMusic(false);
     const usedLowerBudget = scene.startsWith('spring-') || summerScenes.includes(scene);
@@ -194,6 +196,7 @@
     fade = ['loading', 'summer-board'].includes(next) ? 0 : 1;
     keys.clear();
     handDirection = 0;
+    fistPush.reset();
     movement = 0; hoverCandidate = null;
     game.dataset.scene = next;
     $('#clap-control').hidden = !canClapIn(next);
@@ -263,6 +266,8 @@
         $('#later-title').textContent = title;
         $('#later-line').textContent = line;
       } else {
+        const stone = currentStone();
+        stoneX = stone && Number.isFinite(resumeStoneX) ? Math.max(stone.x, Math.min(stone.maxX, resumeStoneX)) : stone?.x;
         placeChapterPlayer(resumeX, resumeY);
         updateCount();
       }
@@ -1117,8 +1122,10 @@
     const next = stages[chapterStage + 1];
     if (next) {
       if (!backgrounds[next.image]) return;
-      chapterBlend = { stage: stages[chapterStage], focus: summerFocus, remaining: .65 };
+      chapterBlend = { stage: stages[chapterStage], focus: summerFocus, stoneX, remaining: .65 };
       chapterStage++;
+      stoneX = currentStone()?.x;
+      fistPush.reset();
       game.dataset.chapterStage = String(chapterStage + 1);
       placeChapterPlayer();
       saveGame();
@@ -1149,6 +1156,10 @@
   function placeChapterPlayer(x, y) {
     const stage = later.chapters[chapterIndex].stages[chapterStage];
     summer.place(hero, stage, x, Number.isFinite(y) ? y : undefined);
+    const stone = stage.stone;
+    if (stone && hero.y > stone.y + 3 && hero.x > stoneX - 9 && hero.x < stoneX + stone.width + 9) {
+      summer.place(hero, stage, stoneX - 9);
+    }
     hero.face = 1;
     summerJumpBuffer = 0;
     summerGroundGrace = 0;
@@ -1158,11 +1169,16 @@
     summerFocus = { x: hero.x, y: hero.y };
   }
 
+  function currentStone() {
+    return later.chapters[chapterIndex].stages[chapterStage].stone;
+  }
+
   function updateChapter(dt) {
     const chapter = later.chapters[chapterIndex];
     const stage = chapter.stages[chapterStage];
     if (!backgrounds[stage.image]) return;
-    const move = direction();
+    const pushing = stage.stone && (fistPush.active || keys.has('ShiftLeft') || keys.has('ShiftRight'));
+    const move = direction() || (stage.stone && fistPush.active ? 1 : 0);
     if (move) hero.face = move;
     movement += (move - movement) * (1 - Math.exp(-dt * 16));
     if (Math.abs(movement) < .005) movement = 0;
@@ -1173,14 +1189,23 @@
       summerJumpBuffer = summerGroundGrace = 0;
     } else summerJumpBuffer = Math.max(0, summerJumpBuffer - dt);
     const { x, grounded } = hero;
-    spring.step(hero, movement, dt, stage);
+    const stone = stage.stone;
+    const collisionStage = stone ? {
+      ...stage, surfaces: [...stage.surfaces, [stoneX, stoneX + stone.width, stone.y, stone.y]]
+    } : stage;
+    spring.step(hero, movement, dt, collisionStage);
+    if (stone) {
+      stoneX = later.stepStone(stage, stoneX, hero, x, pushing && move > 0, dt);
+      game.dataset.stoneX = stoneX.toFixed(1);
+    }
     playFootsteps(x, grounded, chapterIndex ? 'snow' : 'grass', 66);
     characterStride += Math.abs(hero.x - x);
     updateCompanion(dt, 34);
     if (hero.y > summer.height + 24) placeChapterPlayer();
     for (const [index, [lx, ly]] of stage.leaves.entries()) {
       const id = summer.leafId(chapterStage, index);
-      if (chapterLeaves.has(id) || Math.hypot(hero.x - lx, hero.y - 24 - ly) > 38) continue;
+      const leafX = stone && index === 1 ? lx + stoneX - stone.x : lx;
+      if (chapterLeaves.has(id) || Math.hypot(hero.x - leafX, hero.y - 24 - ly) > 38) continue;
       chapterLeaves.add(id);
       audio.leaf();
       updateCount();
@@ -1195,7 +1220,7 @@
     if (time - lastSave > 2) { saveGame(); lastSave = time; }
   }
 
-  function drawChapterStage(stage, focus, actors) {
+  function drawChapterStage(stage, focus, actors, blockX = stoneX) {
     const image = backgrounds[stage.image];
     if (!image) return;
     let plate = chapterPlates.get(image);
@@ -1208,12 +1233,17 @@
       for (const [x, y, w, h, sourceX] of stage.patches) {
         summer.featherPatch(painter, image, [x, y, w, h], sourceX, 13);
       }
+      if (stage.stone) later.clearStone(painter, image, stage.stone);
       chapterPlates.set(image, plate);
     }
     drawSummerImage(plate, [], focus.x, 1, () => {
+      const stone = stage.stone;
+      if (stone) ctx.drawImage(image, stone.x, stone.y, stone.width, stone.height,
+        blockX, stone.y, stone.width, stone.height);
       if (!actors) return;
       stage.leaves.forEach(([x, y], index) => {
-        if (!chapterLeaves.has(summer.leafId(chapterStage, index))) drawEmber(x, y, index);
+        const leafX = stone && index === 1 ? x + blockX - stone.x : x;
+        if (!chapterLeaves.has(summer.leafId(chapterStage, index))) drawEmber(leafX, y, index);
       });
       drawTraveler(ctx, hero.x, hero.y, .61, Math.abs(movement) > .02, hero.face);
       drawCat(ctx, companion.x, companion.y, companionIsMoving(), hero.face, .63);
@@ -1240,7 +1270,7 @@
     drawChapterStage(chapter.stages[chapterStage], summerFocus, true);
     if (chapterBlend) {
       ctx.globalAlpha = chapterBlend.remaining / .65;
-      drawChapterStage(chapterBlend.stage, chapterBlend.focus, false);
+      drawChapterStage(chapterBlend.stage, chapterBlend.focus, false, chapterBlend.stoneX);
       ctx.globalAlpha = 1;
     }
   }
@@ -1323,7 +1353,7 @@
     requestAnimationFrame(render);
   }
 
-  function clearInput() { keys.clear(); handDirection = 0; storyGesture.reset(); }
+  function clearInput() { keys.clear(); handDirection = 0; storyGesture.reset(); fistPush.reset(); }
   addEventListener('pointerdown', audio.unlock);
   addEventListener('pointerup', audio.unlock);
   addEventListener('keydown', (event) => {
@@ -1373,6 +1403,7 @@
   canvas.addEventListener('pointercancel', () => { draggingRing = false; ring.release(); });
 
   function stopCamera() {
+    fistPush.reset();
     levelGestures.reset();
     storyGesture.reset();
     menuPinch.reset(); pinchTarget = null;
@@ -1456,6 +1487,7 @@
           return;
         }
         if (!p || document.hidden) {
+          fistPush.reset();
           if (!handMissingSince) handMissingSince = now;
           if (now - handMissingSince > 160 || document.hidden) handDirection = 0;
           handWasPointing = false;
@@ -1469,6 +1501,7 @@
           const extended = globalThis.FifthSeasonInput.extendedFingers(p);
           const open = extended.every(Boolean);
           const fist = extended.every(value => !value);
+          fistPush.update(1 - p[9].x, scene === 'later-playing' && !!currentStone() && fist);
           const pose = open ? 'open' : fist ? 'fist' : 'other';
           const indexOnly = extended[0] && !extended[1] && !extended[2] && !extended[3];
           if (scene === 'portal' || scene === 'menu') {

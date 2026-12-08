@@ -71,6 +71,11 @@ assert.equal(gestures.update(peace, 2650, true), 'skip');
 console.log('PASS: a held peace sign skips once.');
 
 await import('../js/clap.js');
+const push = new globalThis.FifthSeasonInput.FistPush();
+assert.equal(push.update(.4, true), false);
+assert.equal(push.update(.3, true), false);
+assert.equal(push.update(.39, true), true);
+assert.equal(push.update(.39, false), false);
 const { DoubleClap } = globalThis.FifthSeasonClap;
 const claps = new DoubleClap();
 assert.equal(claps.update(.18, .022, 100), false);

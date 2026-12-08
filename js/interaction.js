@@ -99,6 +99,17 @@
     return Math.hypot(points[0].x - points[9].x, points[0].y - points[9].y);
   }
 
+  class FistPush {
+    reset() { this.origin = undefined; this.active = false; }
+    update(x, fist) {
+      if (!fist) { this.reset(); return false; }
+      this.origin = Math.min(this.origin ?? x, x);
+      const displacement = x - this.origin;
+      this.active = displacement >= (this.active ? .035 : .075);
+      return this.active;
+    }
+  }
+
   function isVictory(points) {
     const [index, middle, ring, little] = extendedFingers(points);
     return index && middle && !ring && !little &&
@@ -114,5 +125,5 @@
     return 0;
   }
 
-  root.FifthSeasonInput = { ClockwiseRing, PinchConfirm, FistToOpen, LevelGestures, extendedFingers, palmDirection, pinchRatio };
+  root.FifthSeasonInput = { ClockwiseRing, PinchConfirm, FistToOpen, LevelGestures, FistPush, extendedFingers, palmDirection, pinchRatio };
 })(globalThis);

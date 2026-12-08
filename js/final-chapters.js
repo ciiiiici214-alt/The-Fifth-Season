@@ -35,8 +35,9 @@
           leaves: [[325, 607], [695, 460], [1060, 448]],
           patches: [[147, 568, 52, 115, 204], [238, 594, 54, 79, 298]] },
         { image: 'Last3.png', start: [85, 613], exit: 1205,
-          surfaces: [[20, 1260, 613, 607], [510, 644, 474, 474], [1057, 1165, 544, 544]],
-          leaves: [[330, 584], [575, 446], [1110, 511]], patches: [[382, 551, 129, 65, 240]] },
+          surfaces: [[20, 1260, 613, 607], [1057, 1165, 544, 544]],
+          stone: { x: 511, y: 469, width: 151, height: 141, maxX: 893 },
+          leaves: [[330, 584], [575, 446], [1110, 511]], patches: [[376, 549, 135, 64, 214]] },
         { image: 'Last4.png', start: [130, 413], exit: 1215,
           surfaces: [[95, 326, 410, 432], [326, 644, 432, 448], [644, 896, 448, 437],
             [896, 1090, 437, 402], [1090, 1260, 402, 356], [785, 885, 402, 402]],
@@ -59,5 +60,38 @@
   }
   const files = chapters.flatMap(chapter => [chapter.intro, ...chapter.stages.map(stage => stage.image)]);
   const jumpVelocity = -680;
-  root.FifthSeasonFinalChapters = { chapters, files, jumpVelocity };
+
+  function stepStone(stage, stoneX, player, previousX, pushing, dt) {
+    const stone = stage.stone;
+    const radius = 9;
+    if (player.y <= stone.y + 3 || player.y - 48 >= stone.y + stone.height) return stoneX;
+    if (previousX <= stoneX - radius + 1 && player.x >= stoneX - radius) {
+      if (pushing && player.grounded) stoneX = Math.min(stone.maxX, stoneX + 76 * dt);
+      player.x = Math.min(player.x, stoneX - radius);
+    } else if (previousX >= stoneX + stone.width + radius - 1 && player.x < stoneX + stone.width + radius) {
+      player.x = stoneX + stone.width + radius;
+    }
+    return stoneX;
+  }
+
+  function clearStone(painter, image, stone) {
+    const { x, y, width, height } = stone;
+    const sample = document.createElement('canvas');
+    sample.width = width + 10;
+    sample.height = height + 4;
+    const ctx = sample.getContext('2d');
+    // Keep both profiles of the diagonal light beam continuous across the fill.
+    ctx.drawImage(image, x + width + 5, y - 2, 1, sample.height, 0, 0, sample.width, sample.height);
+    ctx.globalCompositeOperation = 'destination-in';
+    const blend = ctx.createLinearGradient(0, 0, sample.width, 0);
+    blend.addColorStop(0, 'transparent');
+    blend.addColorStop(1, '#000');
+    ctx.fillStyle = blend;
+    ctx.fillRect(0, 0, sample.width, sample.height);
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.drawImage(image, x - 5, y - 2, 1, sample.height, 0, 0, sample.width, sample.height);
+    painter.drawImage(sample, x - 5, y - 2);
+  }
+
+  root.FifthSeasonFinalChapters = { chapters, files, jumpVelocity, stepStone, clearStone };
 })(globalThis);
