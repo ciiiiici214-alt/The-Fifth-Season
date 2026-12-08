@@ -9,43 +9,62 @@
       start: [120, 618], exit: 1215,
       surfaces: [
         [20, 228, 623, 618], [228, 444, 618, 612], [478, 635, 648, 648],
-        [648, 770, 723, 723], [782, 848, 726, 726], [826, 895, 710, 710],
-        [922, 948, 705, 705], [954, 1004, 723, 723], [1100, 1260, 634, 628]
+        [648, 774, 723, 723], [779, 849, 726, 726], [826, 902, 710, 710],
+        [918, 951, 705, 705], [951, 1009, 723, 723], [1090, 1260, 634, 628],
+        [669, 770, 506, 506], [478, 606, 400, 400], [660, 721, 364, 364],
+        [768, 884, 240, 243], [852, 1016, 356, 363], [952, 1048, 508, 513],
+        [1025, 1144, 547, 550]
       ],
-      figures: [265, 557, 66, 55],
+      leaves: [[340, 590], [742, 482], [827, 211], [1120, 521]],
+      patches: [[265, 557, 66, 55], [811, 183, 40, 42]],
       stars: [[541, 25], [578, 54], [178, 211], [294, 243], [678, 121]]
     },
     {
       start: [44, 439], exit: 1215,
       surfaces: [
-        [20, 350, 439, 445], [292, 453, 641, 645], [520, 592, 584, 584],
-        [580, 731, 564, 566], [909, 1260, 496, 495]
+        [20, 350, 439, 445], [292, 457, 641, 645], [514, 604, 584, 584],
+        [577, 744, 564, 566], [904, 1260, 496, 495],
+        [281, 517, 336, 336], [506, 613, 494, 494], [604, 703, 472, 474]
       ],
-      figures: [972, 432, 84, 59],
+      leaves: [[194, 412], [343, 624], [623, 544], [1010, 467]],
+      patches: [[972, 432, 84, 59], [322, 603, 37, 36], [600, 528, 42, 36]],
       stars: [[248, 53], [351, 27], [780, 137], [1078, 54]]
     },
     {
       start: [165, 552], exit: 406,
       surfaces: [[76, 421, 552, 552]],
-      figures: [290, 477, 101, 73],
+      leaves: [[232, 526], [382, 526]],
+      patches: [[290, 477, 101, 73]],
       stars: [[755, 23], [867, 47], [489, 31], [215, 157]]
     }
-  ];
+  ].map(stage => ({ ...stage, speed: 142, gravity: 970 }));
+  const leafIds = stages.flatMap((stage, index) => stage.leaves.map((_, leaf) => leafId(index, leaf)));
   const files = ['summer1.png', 'summer2.png', 'summer3.png', 'summer 4.png', 'summer 5.png', 'summer6.png'];
   const introStars = [[49, 51], [90, 157], [244, 94], [321, 241], [451, 52], [536, 164],
     [695, 90], [758, 226], [858, 113], [975, 69], [1065, 197], [1151, 45], [1212, 134],
     [159, 325], [382, 361], [592, 279], [774, 378], [1064, 326], [1196, 281]];
   const boatStars = [[232, 37], [312, 19], [374, 181], [1060, 33], [1118, 37], [1159, 111], [1250, 21]];
   const plates = new WeakMap();
-  const jumpVelocity = -750;
+  const jumpVelocity = -700;
 
-  function place(player, stage, x = stage.start[0]) {
-    const surface = stage.surfaces.find(([left, right]) => x >= left && x <= right);
-    const [left, right, from, to] = surface || stage.surfaces[0];
-    player.x = surface ? x : stage.start[0];
-    player.y = from + (to - from) * (player.x - left) / (right - left);
+  function leafId(stage, leaf) { return `${stage}:${leaf}`; }
+
+  function place(player, stage, x = stage.start[0], y = stage.start[1]) {
+    const ground = groundAt(stage, x, y);
+    player.x = ground === undefined ? stage.start[0] : x;
+    player.y = ground ?? stage.start[1];
     player.vy = 0;
     player.grounded = true;
+  }
+
+  function groundAt(stage, x, nearY) {
+    let nearest;
+    for (const [left, right, from, to] of stage.surfaces) {
+      if (x < left || x > right) continue;
+      const y = from + (to - from) * (x - left) / (right - left);
+      if (nearest === undefined || Math.abs(y - nearY) < Math.abs(nearest - nearY)) nearest = y;
+    }
+    return nearest;
   }
 
   function walkingPlate(image, index) {
@@ -55,8 +74,12 @@
     canvas.height = height;
     const ctx = canvas.getContext('2d');
     ctx.drawImage(image, 0, 0);
-    // Patch the painted figures once, feathering into the original artwork.
-    const [x, y, w, h] = stages[index].figures;
+    for (const region of stages[index].patches) featherPatch(ctx, image, region);
+    plates.set(image, canvas);
+    return canvas;
+  }
+
+  function featherPatch(ctx, image, [x, y, w, h]) {
     const patch = document.createElement('canvas');
     patch.width = w;
     patch.height = h;
@@ -73,8 +96,6 @@
       paint.fillRect(0, 0, w, h);
     }
     ctx.drawImage(patch, x, y);
-    plates.set(image, canvas);
-    return canvas;
   }
 
   function drawStars(ctx, points, time, reducedMotion) {
@@ -91,5 +112,5 @@
     ctx.restore();
   }
 
-  root.FifthSeasonSummer = { width, height, stages, files, introStars, boatStars, jumpVelocity, place, walkingPlate, drawStars };
+  root.FifthSeasonSummer = { width, height, stages, files, introStars, boatStars, jumpVelocity, leafIds, leafId, place, groundAt, walkingPlate, drawStars };
 })(globalThis);

@@ -14,8 +14,12 @@
   const savedScenes = ['story', 'tutorial', 'mission', 'playing', 'spring-intro', 'spring-playing',
     'summer-intro', 'summer-playing', 'summer-boat'];
   let summerIndex = 0;
+  const summerCollected = new Set();
   let summerBoatTime = 0;
   let summerBlend = null;
+  let summerFocus = { x: 0, y: 0 };
+  let summerJumpBuffer = 0;
+  let summerGroundGrace = 0;
   let springIndex = 0;
   let springCamera = { x: 0, y: 0 };
   const springCollected = new Set();
@@ -86,8 +90,8 @@
   }
   function saveGame() {
     if (springPreview || summerPreview || !savedScenes.includes(scene)) return;
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ scene, x: hero.x, springIndex, summerIndex,
-      collected: [...collected], springCollected: [...springCollected] })); } catch { /* Private mode can disable storage. */ }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ scene, x: hero.x, y: hero.y, springIndex, summerIndex,
+      collected: [...collected], springCollected: [...springCollected], summerCollected: [...summerCollected] })); } catch { /* Private mode can disable storage. */ }
   }
   function chooseOption(button) {
     if (!button || button.disabled) return;
@@ -105,14 +109,23 @@
       const save = readSave();
       if (!save) return;
       if (save.scene === 'spring-playing') springIndex = save.springIndex;
-      if (save.scene === 'summer-playing') summerIndex = save.summerIndex;
+      if (save.scene === 'summer-playing') {
+        summerIndex = save.summerIndex;
+        summerCollected.clear();
+        if (Array.isArray(save.summerCollected)) {
+          save.summerCollected.filter(id => summer.leafIds.includes(id)).forEach(id => summerCollected.add(id));
+        } else {
+          // Older saves could reach a later panel before leaves were added.
+          for (const id of summer.leafIds) if (Number(id.split(':')[0]) < summerIndex) summerCollected.add(id);
+        }
+      }
       if (save.scene === 'spring-playing') {
         springCollected.clear();
         if (Array.isArray(save.springCollected)) for (const id of save.springCollected) {
           if (spring.leafIds.includes(id)) springCollected.add(id);
         }
       }
-      setScene(save.scene, save.x);
+      setScene(save.scene, save.x, save.y);
       if (save.scene === 'playing') {
         hero.x = Math.max(30, Math.min(level.width - 30, save.x));
         save.collected.filter(i => Number.isInteger(i) && i >= 0 && i < level.embers.length).forEach(i => collected.add(i));
@@ -144,7 +157,7 @@
   resize();
   addEventListener('resize', resize);
 
-  function setScene(next, resumeX) {
+  function setScene(next, resumeX, resumeY) {
     const usedLowerBudget = scene.startsWith('spring-') || summerScenes.includes(scene);
     scene = next;
     if (usedLowerBudget !== (next.startsWith('spring-') || summerScenes.includes(next))) resize();
@@ -160,7 +173,7 @@
     }
     $('#next').hidden = !['story', 'tutorial', 'mission'].includes(next);
     $('#camera').hidden = ['loading', 'title', 'ending', 'summer-board', 'summer-boat'].includes(next);
-    $('#count').hidden = !['playing', 'spring-playing'].includes(next);
+    $('#count').hidden = !playableScenes.includes(next);
     $('#touch').hidden = !playableScenes.includes(next);
     const phone = $('#summer-phone');
     phone.hidden = !['summer-intro', 'summer-playing'].includes(next);
@@ -188,11 +201,13 @@
     }
     if (next === 'summer-intro') {
       summerIndex = 0;
+      summerCollected.clear();
       loadSummer();
     }
     if (next === 'summer-playing') {
       loadSummer();
-      placeSummerPlayer(resumeX);
+      placeSummerPlayer(resumeX, resumeY);
+      updateCount();
     }
     if (next === 'summer-boat') {
       loadSummer();
@@ -260,7 +275,7 @@
       const paint = atlas.getContext('2d');
       paint.filter = {
         spring: 'sepia(.26) hue-rotate(15deg) saturate(.78)',
-        summer: 'grayscale(.55) sepia(.25) hue-rotate(160deg) saturate(1.5) brightness(.88)',
+        summer: 'grayscale(1) sepia(.76) hue-rotate(163deg) saturate(1.32) brightness(.87) contrast(.91)',
         winter: 'grayscale(1)'
       }[season];
       paint.drawImage(image, 0, 0);
@@ -532,8 +547,9 @@
   }
   function updateCount() {
     const inSpring = scene === 'spring-playing';
-    const leaves = inSpring ? spring.leafIds : level.embers.map((_, index) => index);
-    const picked = inSpring ? springCollected : collected;
+    const inSummer = scene === 'summer-playing';
+    const leaves = inSummer ? summer.leafIds : inSpring ? spring.leafIds : level.embers.map((_, index) => index);
+    const picked = inSummer ? summerCollected : inSpring ? springCollected : collected;
     $('#count').innerHTML = `<span class="leaf-total">${picked.size} / ${leaves.length}</span><span class="leaf-slots" aria-hidden="true">${leaves.map(id => `<i class="${picked.has(id) ? 'found' : ''}"></i>`).join('')}</span>`;
   }
   function collectibleBurst(x, y) {
@@ -772,11 +788,14 @@
     art.drawLight(ctx,width,height,reducedMotion ? 0 : time);
     $('#spring-stage-title').hidden=!(springIndex===2&&sceneAge>=5);
   }
-  function placeSummerPlayer(x) {
-    summer.place(hero, summer.stages[summerIndex], x);
+  function placeSummerPlayer(x, y) {
+    summer.place(hero, summer.stages[summerIndex], x, Number.isFinite(y) ? y : undefined);
     hero.face = 1;
+    summerJumpBuffer = 0;
+    summerGroundGrace = 0;
     companion.x = hero.x - 33;
     companion.y = hero.y;
+    summerFocus = { x: hero.x, y: hero.y };
     game.dataset.summerStage = String(summerIndex + 2);
   }
 
@@ -787,15 +806,45 @@
     if (stepDirection) hero.face = stepDirection;
     movement += (stepDirection - movement) * (1 - Math.exp(-dt * 16));
     if (Math.abs(movement) < .005) movement = 0;
+    summerGroundGrace = hero.grounded ? .11 : Math.max(0, summerGroundGrace - dt);
+    if (summerJumpBuffer > 0 && summerGroundGrace > 0) {
+      hero.vy = summer.jumpVelocity;
+      hero.grounded = false;
+      summerJumpBuffer = 0;
+      summerGroundGrace = 0;
+    } else summerJumpBuffer = Math.max(0, summerJumpBuffer - dt);
     spring.step(hero, movement, dt, stage);
-    characterStride += Math.abs(movement) * level.speed * dt;
+    characterStride += Math.abs(movement) * stage.speed * dt;
     updateCompanion(dt, 33);
+    const ground = summer.groundAt(stage, companion.x, hero.y);
+    if (hero.grounded && ground !== undefined && Math.abs(ground - hero.y) < 24) {
+      companion.y += (ground - companion.y) * Math.min(1, dt * 14);
+    }
     if (hero.y > summer.height - 20) placeSummerPlayer();
-    if (hero.grounded && hero.x >= stage.exit && summerImage(summerIndex + 2)) {
+    for (const [index, [x, y]] of stage.leaves.entries()) {
+      const id = summer.leafId(summerIndex, index);
+      if (summerCollected.has(id) || Math.hypot(hero.x - x, hero.y - 24 - y) > 37) continue;
+      summerCollected.add(id);
+      updateCount();
+      collectibleBurst(x, y);
+      saveGame();
+    }
+    for (const particle of particles) {
+      particle.age += dt;
+      particle.x += particle.vx * dt;
+      particle.y += particle.vy * dt;
+    }
+    while (particles[0]?.age > .7) particles.shift();
+    const cameraEase = 1 - Math.exp(-dt * 6);
+    summerFocus.x += (hero.x - summerFocus.x) * cameraEase;
+    summerFocus.y += (hero.y - summerFocus.y) * cameraEase;
+    const hasStageLeaves = stage.leaves.every((_, index) => summerCollected.has(summer.leafId(summerIndex, index)));
+    if (hero.grounded && hero.x >= stage.exit && hasStageLeaves && summerImage(summerIndex + 2)) {
       if (summerIndex === summer.stages.length - 1) {
         setScene('summer-board');
       } else {
-        summerBlend = { index: summerIndex, x: hero.x, remaining: .65 };
+        summerBlend = { index: summerIndex, focus: summerFocus, remaining: .65 };
+        particles.length = 0;
         summerIndex++;
         placeSummerPlayer();
         saveGame();
@@ -808,28 +857,56 @@
     if (time - lastSave > 2) { saveGame(); lastSave = time; }
   }
 
-  function drawSummerImage(image, stars, focus = summer.width / 2, zoom = 1, drawActors) {
+  function drawSummerImage(image, stars, focus = summer.width / 2, zoom = 1, drawScene, focusY) {
     if (!image) return;
     const scale = Math.max(width / summer.width, height / summer.height) * zoom;
     const x = Math.max(width - summer.width * scale, Math.min(0, width * .48 - focus * scale));
-    const y = (height - summer.height * scale) * (drawActors ? .76 : .6);
+    const minY = height - summer.height * scale;
+    const y = focusY === undefined ? minY * .6 : Math.max(minY, Math.min(0, height * .72 - focusY * scale));
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
     ctx.drawImage(image, 0, 0);
     summer.drawStars(ctx, stars, time, reducedMotion);
-    if (drawActors) drawActors();
+    if (drawScene) drawScene();
     ctx.restore();
   }
 
   function drawSummerWalk(index, focus, drawActors) {
     const image = summerImage(index + 1);
-    if (image) drawSummerImage(summer.walkingPlate(image, index), summer.stages[index].stars, focus, 1, drawActors);
+    if (!image) return;
+    const plate = summer.walkingPlate(image, index);
+    drawSummerImage(plate, summer.stages[index].stars, focus.x, 1, () => {
+      if (!reducedMotion) {
+        globalThis.FifthSeasonSpringFoliage.drawPlants(ctx, plate, `summer${index + 2}`, 0, 0, summer.width, summer.height, time);
+      }
+      for (const [leaf, [x, y]] of summer.stages[index].leaves.entries()) {
+        if (!summerCollected.has(summer.leafId(index, leaf))) drawEmber(x, y, leaf);
+      }
+      if (drawActors) drawSummerPlayer();
+    }, focus.y);
   }
 
   function drawSummerPlayer() {
+    const stage = summer.stages[summerIndex];
+    for (const [actor, radius] of [[hero, 16], [companion, 11]]) {
+      const ground = summer.groundAt(stage, actor.x, actor.y);
+      if (ground === undefined || ground < actor.y - 6 || ground > actor.y + 75) continue;
+      ctx.save();
+      ctx.globalAlpha *= Math.max(0, .6 - Math.abs(ground - actor.y) / 130);
+      ctx.fillStyle = '#061733';
+      ctx.beginPath(); ctx.ellipse(actor.x, ground + 1, radius, 3, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
     drawTraveler(ctx, hero.x, hero.y, .54, Math.abs(movement) > .02, hero.face);
     drawCat(ctx, companion.x, companion.y, companionIsMoving(), hero.face, .59);
+    ctx.save();
+    ctx.fillStyle = '#c9edff';
+    for (const particle of particles) {
+      ctx.globalAlpha = Math.max(0, 1 - particle.age / .7);
+      ctx.beginPath(); ctx.arc(particle.x, particle.y, 1.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
   }
 
   function renderSummer(dt) {
@@ -844,14 +921,14 @@
         accumulator -= 1 / 120;
       }
       if (scene !== 'summer-playing') return;
-      drawSummerWalk(summerIndex, hero.x, drawSummerPlayer);
+      drawSummerWalk(summerIndex, summerFocus, true);
       if (summerBlend) {
         ctx.globalAlpha = summerBlend.remaining / .65;
-        drawSummerWalk(summerBlend.index, summerBlend.x);
+        drawSummerWalk(summerBlend.index, summerBlend.focus);
         ctx.globalAlpha = 1;
       }
     } else if (scene === 'summer-board') {
-      drawSummerWalk(summerIndex, hero.x, drawSummerPlayer);
+      drawSummerWalk(summerIndex, summerFocus, true);
       ctx.fillStyle = `rgba(0,0,0,${Math.min(1, sceneAge / .7)})`;
       ctx.fillRect(0, 0, width, height);
       if (sceneAge > 1.15) setScene('summer-boat');
@@ -876,9 +953,10 @@
   }
 
   function jumpCharacter() {
-    if (scene === 'spring-playing' || scene === 'summer-playing') {
+    if (scene === 'summer-playing') summerJumpBuffer = .14;
+    else if (scene === 'spring-playing') {
       if (hero.grounded) {
-        hero.vy = scene === 'summer-playing' ? summer.jumpVelocity : -750;
+        hero.vy = -750;
         hero.grounded = false;
       }
     }

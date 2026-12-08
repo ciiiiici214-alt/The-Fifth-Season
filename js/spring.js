@@ -9,8 +9,8 @@
   ];
   function step(player, direction, dt, stage) {
     const oldY=player.y;
-    player.x=Math.max(20,Math.min((stage.width ?? 1280) - 20,player.x+direction*220*dt));
-    player.vy+=1300*dt; player.y+=player.vy*dt; player.grounded=false;
+    player.x=Math.max(20,Math.min((stage.width ?? 1280) - 20,player.x+direction*(stage.speed ?? 220)*dt));
+    player.vy+=(stage.gravity ?? 1300)*dt; player.y+=player.vy*dt; player.grounded=false;
     const surfaces=stage.surfaces.filter(([a,b])=>player.x>=a&&player.x<=b)
       .map(([a,b,c,d])=>c+(d-c)*(player.x-a)/(b-a)).sort((a,b)=>a-b);
     for(const y of surfaces) if(oldY<=y+5&&player.y>=y&&player.vy>=0) {

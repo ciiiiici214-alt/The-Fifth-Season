@@ -84,23 +84,36 @@ assert.match(element('#count').innerHTML, /1 \/ 8/, 'Spring pickup persists acro
 console.log('PASS: normal winter Continue → winter exit → timed spring intro → spring pickup and save');
 
 const summer = runtime.FifthSeasonSummer;
-for (const [index, jumpAt] of [[140, 391, 674, 923, 1152], [145, 447, 695, 926, 1179], []].entries()) {
-  const stage = summer.stages[index];
+for (const [index, stage] of summer.stages.entries()) {
   const player = {};
   summer.place(player, stage);
-  let jumpIndex = 0;
-  for (let frame = 0; frame < 1300 && player.x < stage.exit; frame++) {
-    if (player.grounded && player.x >= jumpAt[jumpIndex] - 1) {
-      player.vy = summer.jumpVelocity;
-      player.grounded = false;
-      jumpIndex++;
+  const queue = [{ player, leaves: 0 }];
+  const seen = new Set();
+  const full = (1 << stage.leaves.length) - 1;
+  let reached = false;
+  for (const state of queue) {
+    if (state.player.x >= stage.exit && state.leaves === full) { reached = true; break; }
+    for (const direction of [1, -1, 0]) {
+      for (const jump of [false, true]) {
+        if (!direction && !jump) continue;
+        const next = { ...state.player };
+        let leaves = state.leaves;
+        if (jump) { next.vy = summer.jumpVelocity; next.grounded = false; }
+        for (let frame = 0; frame < 240; frame++) {
+          runtime.FifthSeasonSpring.step(next, direction, 1 / 120, stage);
+          stage.leaves.forEach(([x, y], leaf) => {
+            if (Math.hypot(next.x - x, next.y - 24 - y) <= 37) leaves |= 1 << leaf;
+          });
+          if (next.y > summer.height - 20 || (next.grounded && (jump || frame >= 12))) break;
+        }
+        if (!next.grounded || next.y > summer.height - 20) continue;
+        const key = [Math.round(next.x / 8), Math.round(next.y / 8), leaves].join(':');
+        if (!seen.has(key)) { seen.add(key); queue.push({ player: next, leaves }); }
+      }
     }
-    runtime.FifthSeasonSpring.step(player, 1, 1 / 120, stage);
-    assert.ok(player.y < summer.height - 20, `Summer scene ${index + 2} has a traversable route`);
   }
-  assert.ok(player.x >= stage.exit, `Summer scene ${index + 2} exit is reachable`);
+  assert.ok(reached, `Summer scene ${index + 2} can be cleared with every leaf`);
 }
-
 key('Escape');
 const spring = runtime.FifthSeasonSpring;
 saved.set(saveKey, JSON.stringify({ scene: 'spring-playing', springIndex: spring.tiles.length - 1,
@@ -115,15 +128,16 @@ assert.equal(element('#summer-phone-help').hidden, false);
 tick(9.1);
 assert.equal(game.dataset.scene, 'summer-playing');
 assert.equal(game.dataset.summerStage, '2');
+assert.match(element('#count').innerHTML, /0 \/ 10/);
 
 key('Escape');
-saved.set(saveKey, JSON.stringify({ scene: 'summer-playing', summerIndex: 0, x: 1214 }));
+saved.set(saveKey, JSON.stringify({ scene: 'summer-playing', summerIndex: 0, x: 1214, summerCollected: summer.leafIds.filter(id => id.startsWith('0:')) }));
 buttons[1].onclick();
 key('ArrowRight');
 tick(.3);
 assert.equal(game.dataset.summerStage, '3');
 key('Escape');
-saved.set(saveKey, JSON.stringify({ scene: 'summer-playing', summerIndex: 1, x: 1214 }));
+saved.set(saveKey, JSON.stringify({ scene: 'summer-playing', summerIndex: 1, x: 1214, summerCollected: summer.leafIds.filter(id => !id.startsWith('2:')) }));
 buttons[1].onclick();
 key('ArrowRight');
 tick(.3);
