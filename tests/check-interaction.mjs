@@ -50,3 +50,30 @@ assert.equal(pinch.update([hand(false), hand(true)], 1000), true, 'Either hand c
 pinch.update([], 1100);
 assert.equal(pinch.update([hand(true)], 1200), false, 'Tracking loss cancels the hold');
 console.log('PASS: smooth clockwise ring, rejection of jumps, single-hand pinch and release/rearm.');
+
+const gestures = new globalThis.FifthSeasonInput.LevelGestures();
+function palm(x, fingers = 4) {
+  const points = Array.from({ length: 21 }, () => ({ x, y: .6 }));
+  points[0].y = .72;
+  for (let i = 0; i < fingers; i++) points[8 + i * 4] = { x: x + (i - 1) * .06, y: .42 };
+  return points;
+}
+const apart = [palm(.27), palm(.73)];
+const together = [palm(.46), palm(.54)];
+assert.equal(gestures.update(together, 0, true), null, 'Simply holding two hands together cannot exit');
+gestures.update(apart, 100, true);
+assert.equal(gestures.update(together, 220, true), null);
+assert.equal(gestures.update(together, 400, true), null, 'One held clap counts once');
+gestures.update(apart, 500, true);
+assert.equal(gestures.update(together, 630, true), 'exit');
+const peace = [palm(.5, 2)];
+assert.equal(gestures.update(peace, 700, true), null);
+assert.equal(gestures.update(peace, 1000, true), 'skip');
+assert.equal(gestures.update(peace, 1600, true), null, 'A held peace sign cannot skip multiple stages');
+gestures.update([], 1650, true);
+gestures.update([], 1870, true);
+gestures.update(peace, 1900, false);
+assert.equal(gestures.update(peace, 2260, false), null);
+gestures.update(peace, 2300, true);
+assert.equal(gestures.update(peace, 2650, true), 'skip');
+console.log('PASS: two separated claps exit and a held peace sign skips once.');

@@ -63,6 +63,65 @@
       return false;
     }
   }
+  function extendedFingers(points) {
+    const wrist = points[0];
+    return [8, 12, 16, 20].map(tip =>
+      Math.hypot(points[tip].x - wrist.x, points[tip].y - wrist.y) >
+      Math.hypot(points[tip - 2].x - wrist.x, points[tip - 2].y - wrist.y) * 1.18);
+  }
+
+  class LevelGestures {
+    constructor() { this.reset(); }
+    reset() {
+      this.separated = false;
+      this.lastClap = null;
+      this.victorySince = null;
+      this.victoryLatched = false;
+      this.releaseSince = null;
+    }
+    update(hands, now, canSkip) {
+      if (this.lastClap !== null && now - this.lastClap > 1300) this.lastClap = null;
+      if (hands.length === 2 && hands.every(hand => extendedFingers(hand).filter(Boolean).length >= 3)) {
+        const [a, b] = hands;
+        const distance = Math.hypot(a[9].x - b[9].x, a[9].y - b[9].y);
+        const scale = Math.max(.025, (palmSize(a) + palmSize(b)) / 2);
+        if (distance > scale * 1.7) this.separated = true;
+        else if (distance < scale * .93 && this.separated) {
+          this.separated = false;
+          if (this.lastClap === null) this.lastClap = now;
+          else if (now - this.lastClap >= 130) {
+            this.lastClap = null;
+            return 'exit';
+          }
+        }
+      } else this.separated = false;
+
+      const victory = canSkip && hands.length === 1 && isVictory(hands[0]);
+      if (victory) {
+        this.releaseSince = null;
+        if (this.victorySince === null) this.victorySince = now;
+        if (!this.victoryLatched && now - this.victorySince >= 300) {
+          this.victoryLatched = true;
+          return 'skip';
+        }
+      } else {
+        this.victorySince = null;
+        if (this.releaseSince === null) this.releaseSince = now;
+        if (now - this.releaseSince >= 210) this.victoryLatched = false;
+      }
+      return null;
+    }
+  }
+
+  function palmSize(points) {
+    return Math.hypot(points[0].x - points[9].x, points[0].y - points[9].y);
+  }
+
+  function isVictory(points) {
+    const [index, middle, ring, little] = extendedFingers(points);
+    return index && middle && !ring && !little &&
+      Math.hypot(points[8].x - points[12].x, points[8].y - points[12].y) > palmSize(points) * .28;
+  }
   function palmDirection(points, previous = 0) {
     const dx = points[0].x - points[9].x;
     const dy = points[0].y - points[9].y;
@@ -73,5 +132,5 @@
     return 0;
   }
 
-  root.FifthSeasonInput = { ClockwiseRing, PinchConfirm, FistToOpen, palmDirection, pinchRatio };
+  root.FifthSeasonInput = { ClockwiseRing, PinchConfirm, FistToOpen, LevelGestures, extendedFingers, palmDirection, pinchRatio };
 })(globalThis);

@@ -70,6 +70,7 @@
   const { FistToOpen, PinchConfirm, pinchRatio } = globalThis.FifthSeasonInput;
   const storyGesture = new FistToOpen();
   const menuPinch = new PinchConfirm();
+  const levelGestures = new globalThis.FifthSeasonInput.LevelGestures();
   let pinchTarget = null;
   const menuButtons = [...document.querySelectorAll('[data-action]')];
   let selectedOption = null;
@@ -932,22 +933,24 @@
     summerFocus.x += (hero.x - summerFocus.x) * cameraEase;
     summerFocus.y += (hero.y - summerFocus.y) * cameraEase;
     const hasStageLeaves = stage.leaves.every((_, index) => summerCollected.has(summer.leafId(summerIndex, index)));
-    if (hero.grounded && hero.x >= stage.exit && hasStageLeaves && summerImage(summerIndex + 2)) {
-      if (summerIndex === summer.stages.length - 1) {
-        setScene('summer-board');
-      } else {
-        summerBlend = { index: summerIndex, focus: summerFocus, remaining: .65 };
-        particles.length = 0;
-        summerIndex++;
-        placeSummerPlayer();
-        saveGame();
-      }
-    }
+    if (hero.grounded && hero.x >= stage.exit && hasStageLeaves) nextSummerStage();
     if (summerBlend) {
       summerBlend.remaining -= dt;
       if (summerBlend.remaining <= 0) summerBlend = null;
     }
     if (time - lastSave > 2) { saveGame(); lastSave = time; }
+  }
+
+  function nextSummerStage() {
+    if (!summerImage(summerIndex + 2) && !(summerIndex === summer.stages.length - 1 && summerImage(5))) return;
+    if (summerIndex === summer.stages.length - 1) setScene('summer-board');
+    else {
+      summerBlend = { index: summerIndex, focus: summerFocus, remaining: .65 };
+      particles.length = 0;
+      summerIndex++;
+      placeSummerPlayer();
+      saveGame();
+    }
   }
 
   function drawSummerImage(image, stars, focus = summer.width / 2, zoom = 1, drawScene, focusY) {
@@ -1099,6 +1102,45 @@
     setScene('later-intro');
   }
 
+  function finishGame() {
+    setScene('ending');
+    if (!springPreview && !summerPreview && !laterPreview) {
+      try { localStorage.removeItem(SAVE_KEY); } catch { /* Optional storage. */ }
+    }
+  }
+
+  function nextChapterStage() {
+    const stages = later.chapters[chapterIndex].stages;
+    const next = stages[chapterStage + 1];
+    if (next) {
+      if (!backgrounds[next.image]) return;
+      chapterBlend = { stage: stages[chapterStage], focus: summerFocus, remaining: .65 };
+      chapterStage++;
+      game.dataset.chapterStage = String(chapterStage + 1);
+      placeChapterPlayer();
+      saveGame();
+    } else if (chapterIndex === 0) startChapter(1);
+    else finishGame();
+  }
+
+  function skipLevel() {
+    if (scene === 'playing') setScene('spring-intro');
+    else if (scene === 'spring-playing') {
+      if (springIndex + 1 >= spring.tiles.length) setScene('summer-intro');
+      else {
+        springIndex++;
+        setScene('spring-playing');
+      }
+    } else if (scene === 'summer-playing') nextSummerStage();
+    else if (scene === 'summer-boat') startChapter(0);
+    else if (scene === 'later-playing') nextChapterStage();
+  }
+
+  function exitToMenu() {
+    saveGame();
+    setScene('menu');
+  }
+
   function placeChapterPlayer(x, y) {
     const stage = later.chapters[chapterIndex].stages[chapterStage];
     summer.place(hero, stage, x, Number.isFinite(y) ? y : undefined);
@@ -1144,22 +1186,7 @@
     summerFocus.y += (hero.y - summerFocus.y) * ease;
     if (chapterBlend && (chapterBlend.remaining -= dt) <= 0) chapterBlend = null;
     const canExit = stage.leaves.every((_, leaf) => chapterLeaves.has(summer.leafId(chapterStage, leaf)));
-    if (hero.grounded && hero.x >= stage.exit && canExit) {
-      const next = chapter.stages[chapterStage + 1];
-      if (next && backgrounds[next.image]) {
-        chapterBlend = { stage, focus: summerFocus, remaining: .65 };
-        chapterStage++;
-        game.dataset.chapterStage = String(chapterStage + 1);
-        placeChapterPlayer();
-        saveGame();
-      } else if (!next && chapterIndex === 0) startChapter(1);
-      else if (!next) {
-        setScene('ending');
-        if (!springPreview && !summerPreview && !laterPreview) {
-          try { localStorage.removeItem(SAVE_KEY); } catch { /* Optional storage. */ }
-        }
-      }
-    }
+    if (hero.grounded && hero.x >= stage.exit && canExit) nextChapterStage();
     if (time - lastSave > 2) { saveGame(); lastSave = time; }
   }
 
@@ -1296,7 +1323,7 @@
   addEventListener('pointerup', audio.unlock);
   addEventListener('keydown', (event) => {
     audio.unlock();
-    if (event.code === 'Escape') { saveGame(); setScene('menu'); return; }
+    if (event.code === 'Escape') { exitToMenu(); return; }
     if (scene === 'portal') {
       if (event.code === 'Enter') { event.preventDefault(); setScene('menu'); }
       return;
@@ -1341,6 +1368,7 @@
   canvas.addEventListener('pointercancel', () => { draggingRing = false; ring.release(); });
 
   function stopCamera() {
+    levelGestures.reset();
     storyGesture.reset();
     menuPinch.reset(); pinchTarget = null;
     cameraGeneration++;
@@ -1348,7 +1376,7 @@
     stream = null;
     $('#video').srcObject = null;
     $('#camera-panel').hidden = true;
-    $('#camera').title = '开启手势摄像头';
+    $('#camera').title = '开启手势摄像头：比耶跳过当前关卡，双手击掌两下返回主页';
     handDirection = 0;
     handWasPointing = false;
     $('#finger-light').hidden = true; $('#second-light').hidden = true;
@@ -1413,6 +1441,17 @@
         const hands = await landmarker.detect(video, now);
         if (!stream || generation !== cameraGeneration) return;
         const p = hands[0];
+        const canSkip = playableScenes.includes(scene) || scene === 'summer-boat';
+        const inGame = canSkip || ['story', 'tutorial', 'mission', 'spring-intro', 'summer-intro', 'later-intro'].includes(scene);
+        const action = levelGestures.update(inGame && !document.hidden ? hands : [], now, canSkip);
+        if (action) {
+          handDirection = 0;
+          handWasPointing = false;
+          if (action === 'exit') exitToMenu();
+          else skipLevel();
+          if (stream) requestAnimationFrame(detectHands);
+          return;
+        }
         if (!p || document.hidden) {
           if (!handMissingSince) handMissingSince = now;
           if (now - handMissingSince > 160 || document.hidden) handDirection = 0;
@@ -1424,9 +1463,7 @@
           if (scene === 'menu') pointAt(-1, -1, now, false);
         } else {
           handMissingSince = 0;
-          const extended = [8, 12, 16, 20].map(tip =>
-            Math.hypot(p[tip].x - p[0].x, p[tip].y - p[0].y) >
-            Math.hypot(p[tip - 2].x - p[0].x, p[tip - 2].y - p[0].y) * 1.18);
+          const extended = globalThis.FifthSeasonInput.extendedFingers(p);
           const open = extended.every(Boolean);
           const fist = extended.every(value => !value);
           const pose = open ? 'open' : fist ? 'fist' : 'other';
