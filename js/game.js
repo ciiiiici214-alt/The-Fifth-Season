@@ -183,12 +183,14 @@
   addEventListener('resize', resize);
 
   function setScene(next, resumeX, resumeY) {
+    if (scene === 'portal' && next === 'menu') audio.setMusic(true);
+    else if (next === 'portal') audio.setMusic(false);
     const usedLowerBudget = scene.startsWith('spring-') || summerScenes.includes(scene);
     scene = next;
     if (usedLowerBudget !== (next.startsWith('spring-') || summerScenes.includes(next))) resize();
     sceneAge = 0;
     footstepDistance = 0;
-    fade = next === 'loading' ? 0 : 1;
+    fade = ['loading', 'summer-board'].includes(next) ? 0 : 1;
     keys.clear();
     handDirection = 0;
     movement = 0; hoverCandidate = null;
@@ -581,7 +583,7 @@
       });
       if (target && stream) {
         if (hoverCandidate !== target) { hoverCandidate = target; hoverSince = now; selectedOption = null; menuButtons.forEach(b=>b.classList.remove('selected')); }
-        if (now - hoverSince >= 600) chooseOption(target);
+        if (now - hoverSince >= 220) chooseOption(target);
       } else if (target) chooseOption(target);
       else if (stream) {
         hoverCandidate = null;
@@ -991,6 +993,7 @@
         updateSummer(1 / 120);
         accumulator -= 1 / 120;
       }
+      if (scene === 'summer-board') { renderBoarding(); return; }
       if (scene !== 'summer-playing') return;
       drawSummerWalk(summerIndex, summerFocus, true);
       if (summerBlend) {
@@ -998,12 +1001,23 @@
         drawSummerWalk(summerBlend.index, summerBlend.focus);
         ctx.globalAlpha = 1;
       }
-    } else if (scene === 'summer-board') {
+    } else if (scene === 'summer-board') renderBoarding();
+    else renderBoat(dt);
+  }
+
+  function renderBoarding() {
+    if (sceneAge < .7) {
       drawSummerWalk(summerIndex, summerFocus, true);
-      ctx.fillStyle = `rgba(0,0,0,${Math.min(1, sceneAge / .7)})`;
+      ctx.fillStyle = `rgba(0,0,0,${sceneAge / .7})`;
       ctx.fillRect(0, 0, width, height);
-      if (sceneAge > 1.15) setScene('summer-boat');
-    } else renderBoat(dt);
+      return;
+    }
+    // Once covered, hold pure black until the boat plate is ready.
+    const image = summerImage(4) || summerImage(5);
+    if (sceneAge >= 1.15 && image) {
+      summer.boatPlate(image);
+      setScene('summer-boat');
+    }
   }
 
   function renderBoat(dt) {

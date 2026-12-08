@@ -4,8 +4,34 @@
   let audio;
   let output;
   let noiseBuffer;
+  let grassSteps = [];
+  let nextGrassStep = 0;
+  let music;
+  let musicEnabled = false;
+
+  function prepareMusic() {
+    if (!music && root.Audio) {
+      music = new root.Audio('assets/background-music.m4a');
+      music.preload = 'auto';
+      music.loop = true;
+      music.volume = .34;
+    }
+  }
+
+  function setMusic(enabled) {
+    musicEnabled = enabled;
+    if (enabled) {
+      prepareMusic();
+      if (music?.paused) music.play().catch(() => {});
+    } else if (music) {
+      music.pause();
+      music.currentTime = 0;
+    }
+  }
 
   function unlock() {
+    prepareMusic();
+    if (musicEnabled && music?.paused) music.play().catch(() => {});
     const AudioContext = root.AudioContext || root.webkitAudioContext;
     if (!AudioContext) return;
     try {
@@ -17,6 +43,12 @@
         noiseBuffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * .5), audio.sampleRate);
         const samples = noiseBuffer.getChannelData(0);
         for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+        grassSteps = [1, 2, 3].map(index => {
+          const sample = new Audio(`assets/grass-step-${index}.wav`);
+          sample.preload = 'auto';
+          sample.volume = .48;
+          return sample;
+        });
       }
       if (audio.state === 'suspended') audio.resume().catch(() => {});
     } catch { /* Keep playing if audio output is unavailable. */ }
@@ -56,11 +88,19 @@
   }
 
   function step(surface, landing) {
+    if (!landing) {
+      if (surface !== 'grass' || !grassSteps.length) return;
+      const sample = grassSteps[nextGrassStep];
+      nextGrassStep = (nextGrassStep + 1) % grassSteps.length;
+      sample.currentTime = 0;
+      sample.play().catch(() => {});
+      return;
+    }
     if (audio?.state !== 'running') return;
     const now = audio.currentTime;
     const texture = surface === 'snow' ? 2250 : 1420;
     const variation = .78 + Math.random() * .44;
-    const volume = (landing ? .12 : .085) * (.85 + Math.random() * .3);
+    const volume = .12 * (.85 + Math.random() * .3);
     const tail = .19 + Math.random() * .07;
     rustle(now, tail, texture * variation, volume, 'bandpass', .037);
     rustle(now + .035, .17, 3100 * variation, volume * .26, 'bandpass', .046);
@@ -74,5 +114,5 @@
     tone(now + .09, .25, 1047, 1035, .035);
   }
 
-  root.FifthSeasonAudio = { unlock, step, leaf };
+  root.FifthSeasonAudio = { unlock, setMusic, step, leaf };
 })(globalThis);
