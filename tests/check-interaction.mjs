@@ -77,3 +77,16 @@ assert.equal(gestures.update(peace, 2260, false), null);
 gestures.update(peace, 2300, true);
 assert.equal(gestures.update(peace, 2650, true), 'skip');
 console.log('PASS: two separated claps exit and a held peace sign skips once.');
+gestures.reset();
+const near = [palm(.35), palm(.65)];
+for (const at of [0, 500]) {
+  assert.equal(gestures.update(apart, at, true), null);
+  assert.equal(gestures.update(near, at + 90, true), null);
+  assert.equal(gestures.update([palm(.51)], at + 180, true), at ? 'exit' : null);
+}
+gestures.reset();
+for (const at of [0, 500]) {
+  gestures.update(apart, at, true);
+  gestures.update(near, at + 90, true);
+  assert.equal(gestures.update([palm(.8)], at + 180, true), null, 'An unrelated hand loss cannot count as a clap');
+}

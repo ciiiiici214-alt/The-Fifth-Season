@@ -218,4 +218,8 @@ assert.equal(element('#restart').hidden, true);
 tick(2.8);
 assert.equal(element('#ending').classList.contains('text-visible'), true);
 assert.equal(element('#restart').hidden, false);
+tick(4.6);
+assert.equal(game.dataset.scene, 'ending');
+tick(.3);
+assert.equal(game.dataset.scene, 'menu');
 console.log('PASS: summer through autumn and the final chapter, all leaf routes, and interactive boat');

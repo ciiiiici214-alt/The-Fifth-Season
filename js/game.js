@@ -517,6 +517,7 @@
       $('#ending').classList.add('text-visible');
       $('#restart').hidden = false;
     }
+    if (sceneAge >= (reducedMotion ? 0 : 2.7) + 5) setScene('menu');
   }
   function drawMenu() {
     const image = backgrounds.menu;
