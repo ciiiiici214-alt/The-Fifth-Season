@@ -114,6 +114,15 @@ video { width: 100%; display: block; transform: scaleX(-1); opacity: .7; }
 #summer-phone-help { position: absolute; top: calc(3% + 48px); right: 4%; max-width: min(76vw, 270px); padding: 9px 12px; border-radius: 6px; background: #05152de8; font: 14px/1.5 system-ui, sans-serif; }
 #game.show-summer-touch #touch:not([hidden]) { display: flex; }
 #boat-hint { position: absolute; bottom: 8%; left: 12%; right: 12%; text-align: center; font: 14px/1.5 system-ui, sans-serif; text-shadow: 0 1px 6px #061224; pointer-events: none; }
+#later-intro { position: absolute; inset: 0; text-align: center; color: #23120e; }
+#later-intro[data-chapter="1"] { color: #fff; text-shadow: 0 1px 6px #122650; }
+#later-intro h1 { position: absolute; top: 4%; width: 100%; font-size: clamp(24px, 3vw, 40px); animation: fade-in 1.2s .7s both; }
+#later-intro > div { position: absolute; top: 38%; left: 8%; right: 8%; font-size: clamp(16px, 1.7vw, 26px); }
+#later-intro > div p { animation: fade-in 1.2s 1.8s both; }
+#later-intro > div p + p { margin-top: 4vh; animation-delay: 2.9s; }
+.later-caption { position: absolute; bottom: 4%; left: 8%; right: 8%; font-size: clamp(14px, 1.4vw, 21px); animation: fade-in 1.2s 4s both; }
+#later-intro[data-chapter="1"] .later-caption { color: #293754; text-shadow: 0 1px 6px #fff; }
+@media (prefers-reduced-motion: reduce) { #later-intro h1, #later-intro p { animation-duration: .1s; animation-delay: 0s; } }
 #game[data-scene="summer-boat"] #touch [data-key="Space"] { display: none; }
 @media (prefers-reduced-motion: reduce) {
   #summer-intro h1, #summer-intro p { animation-duration: .1s; animation-delay: 0s; }

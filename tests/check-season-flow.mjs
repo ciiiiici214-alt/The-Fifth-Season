@@ -39,7 +39,7 @@ const runtime = vm.createContext({
   addEventListener: (type, callback) => listeners.set(type, callback),
   requestAnimationFrame: callback => frames.push(callback)
 });
-for (const file of ['level', 'spring', 'spring-foliage', 'summer', 'interaction', 'audio', 'game']) {
+for (const file of ['level', 'spring', 'spring-foliage', 'summer', 'final-chapters', 'interaction', 'audio', 'game']) {
   vm.runInContext(readFileSync(new URL(`../js/${file}.js`, import.meta.url), 'utf8'), runtime);
 }
 let time = 0;
@@ -100,7 +100,14 @@ for (const [fromX, toMin, toMax, landingY] of [
   assert.ok(traveler.grounded && traveler.x >= toMin && traveler.x <= toMax &&
     Math.abs(traveler.y - landingY) <= 2, `The cat-cliff route lands safely from x=${fromX}`);
 }
-for (const [index, stage] of summer.stages.entries()) {
+const later = runtime.FifthSeasonFinalChapters;
+const routes = [
+  ...summer.stages.map((stage, index) => ({ stage, name: `Summer scene ${index + 2}`, jump: summer.jumpVelocity, fall: 812, pickup: 37 })),
+  ...later.chapters.flatMap(chapter => chapter.stages.map(stage => ({
+    stage, name: stage.image, jump: later.jumpVelocity, fall: 856, pickup: 38
+  })))
+];
+for (const { stage, name, jump: velocity, fall, pickup } of routes) {
   const player = {};
   summer.place(player, stage);
   const queue = [{ player, leaves: 0 }];
@@ -114,21 +121,21 @@ for (const [index, stage] of summer.stages.entries()) {
         if (!direction && !jump) continue;
         const next = { ...state.player };
         let leaves = state.leaves;
-        if (jump) { next.vy = summer.jumpVelocity; next.grounded = false; }
+        if (jump) { next.vy = velocity; next.grounded = false; }
         for (let frame = 0; frame < 240; frame++) {
           runtime.FifthSeasonSpring.step(next, direction, 1 / 120, stage);
           stage.leaves.forEach(([x, y], leaf) => {
-            if (Math.hypot(next.x - x, next.y - 24 - y) <= 37) leaves |= 1 << leaf;
+            if (Math.hypot(next.x - x, next.y - 24 - y) <= pickup) leaves |= 1 << leaf;
           });
-          if (next.y > summer.height - 20 || (next.grounded && (jump || frame >= 12))) break;
+          if (next.y > fall || (next.grounded && (jump || frame >= 12))) break;
         }
-        if (!next.grounded || next.y > summer.height - 20) continue;
+        if (!next.grounded || next.y > fall) continue;
         const key = [Math.round(next.x / 8), Math.round(next.y / 8), leaves].join(':');
         if (!seen.has(key)) { seen.add(key); queue.push({ player: next, leaves }); }
       }
     }
   }
-  assert.ok(reached, `Summer scene ${index + 2} can be cleared with every leaf`);
+  assert.ok(reached, `${name} can be cleared with every leaf`);
 }
 key('Escape');
 const spring = runtime.FifthSeasonSpring;
@@ -176,5 +183,34 @@ buttons[1].onclick();
 assert.equal(Number(game.dataset.boatX), savedBoat, 'Continue restores the boat position');
 key('ArrowRight');
 tick(9);
+assert.equal(game.dataset.scene, 'later-intro');
+assert.equal(element('#later-chapter').textContent, 'Chapter 4');
+tick(8.1);
+assert.equal(game.dataset.scene, 'later-playing');
+assert.match(element('#count').innerHTML, /0 \/ 12/);
+
+for (const [chapterIndex, chapter] of later.chapters.entries()) {
+  const chapterLeaves = chapter.stages.flatMap((stage, i) => stage.leaves.map((_, n) => summer.leafId(i, n)));
+  for (const [chapterStage, stage] of chapter.stages.entries()) {
+    key('Escape');
+    saved.set(saveKey, JSON.stringify({
+      scene: 'later-playing', chapterIndex, chapterStage, x: stage.exit - 4,
+      chapterLeaves
+    }));
+    buttons[1].onclick();
+    key('ArrowRight');
+    tick(.3);
+    if (chapterStage < chapter.stages.length - 1) {
+      assert.equal(game.dataset.chapterStage, String(chapterStage + 2));
+    }
+  }
+  if (chapterIndex === 0) {
+    assert.equal(game.dataset.scene, 'later-intro');
+    assert.equal(element('#later-chapter').textContent, 'Last Chapter');
+    tick(8.1);
+    assert.equal(game.dataset.scene, 'later-playing');
+    assert.match(element('#count').innerHTML, /0 \/ 16/);
+  }
+}
 assert.equal(game.dataset.scene, 'ending');
-console.log('PASS: full summer routes, chapter reveal, phone hint, walking scenes, blackout, and boat ending');
+console.log('PASS: summer through autumn and the final chapter, all leaf routes, and interactive boat');

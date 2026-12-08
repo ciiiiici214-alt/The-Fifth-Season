@@ -9,12 +9,19 @@
   const { level, step, jump } = globalThis.FifthSeasonLevel;
   const spring = globalThis.FifthSeasonSpring;
   const summer = globalThis.FifthSeasonSummer;
+  const later = globalThis.FifthSeasonFinalChapters;
+  const laterScenes = ['later-intro', 'later-playing'];
+  let chapterIndex = 0;
+  let chapterStage = 0;
+  let chapterBlend = null;
+  const chapterLeaves = new Set();
+  const chapterPlates = new WeakMap();
   const audio = globalThis.FifthSeasonAudio;
   let footstepDistance = 0;
   const summerScenes = ['summer-intro', 'summer-playing', 'summer-board', 'summer-boat'];
-  const playableScenes = ['playing', 'spring-playing', 'summer-playing'];
+  const playableScenes = ['playing', 'spring-playing', 'summer-playing', 'later-playing'];
   const savedScenes = ['story', 'tutorial', 'mission', 'playing', 'spring-intro', 'spring-playing',
-    'summer-intro', 'summer-playing', 'summer-boat'];
+    'summer-intro', 'summer-playing', 'summer-boat', ...laterScenes];
   let summerIndex = 0;
   const summerCollected = new Set();
   let boatX = summer.boat.start;
@@ -31,6 +38,7 @@
   const preview = new URLSearchParams(location.search).get('chapter');
   const springPreview = preview === 'spring';
   const summerPreview = preview === 'summer';
+  const laterPreview = ['autumn', 'last'].includes(preview);
   const hero = { x: 450, y: level.ground, vy: 0, grounded: true, face: 1 };
   const keys = new Set();
   const collected = new Set();
@@ -90,12 +98,15 @@
       if (save.scene === 'playing' && (!Number.isFinite(save.x) || !Array.isArray(save.collected))) return null;
       if (save.scene === 'summer-playing' && (!Number.isInteger(save.summerIndex) ||
         !summer.stages[save.summerIndex] || !Number.isFinite(save.x))) return null;
+      if (laterScenes.includes(save.scene) && (!Number.isInteger(save.chapterIndex) ||
+        !later.chapters[save.chapterIndex]?.stages[save.chapterStage])) return null;
       return save;
     } catch { return null; }
   }
   function saveGame() {
-    if (springPreview || summerPreview || !savedScenes.includes(scene)) return;
+    if (springPreview || summerPreview || laterPreview || !savedScenes.includes(scene)) return;
     try { localStorage.setItem(SAVE_KEY, JSON.stringify({ scene, x: hero.x, y: hero.y, boatX, springIndex, summerIndex,
+      chapterIndex, chapterStage, chapterLeaves: [...chapterLeaves],
       collected: [...collected], springCollected: [...springCollected], summerCollected: [...summerCollected] })); } catch { /* Private mode can disable storage. */ }
   }
   function chooseOption(button) {
@@ -107,12 +118,21 @@
   function activateOption(button) {
     if (scene !== 'menu' || !button || button.disabled) return;
     if (button.dataset.action === 'new') {
-      if (!springPreview && !summerPreview) try { localStorage.removeItem(SAVE_KEY); } catch { /* Optional storage. */ }
+      if (!springPreview && !summerPreview && !laterPreview) try { localStorage.removeItem(SAVE_KEY); } catch { /* Optional storage. */ }
       setScene('loading');
       progress = 0;
     } else if (button.dataset.action === 'continue') {
       const save = readSave();
       if (!save) return;
+      if (laterScenes.includes(save.scene)) {
+        chapterIndex = save.chapterIndex;
+        chapterStage = save.chapterStage;
+        chapterLeaves.clear();
+        if (Array.isArray(save.chapterLeaves)) {
+          const validLeaves = laterLeafIds();
+          save.chapterLeaves.filter(id => validLeaves.includes(id)).forEach(id => chapterLeaves.add(id));
+        }
+      }
       if (save.scene === 'spring-playing') springIndex = save.springIndex;
       if (save.scene === 'summer-playing') {
         summerIndex = save.summerIndex;
@@ -174,7 +194,7 @@
     movement = 0; hoverCandidate = null;
     game.dataset.scene = next;
     summerBlend = null;
-    for (const name of ['portal', 'menu', 'loading', 'title', 'story', 'tutorial', 'mission', 'ending', 'spring-intro', 'summer-intro']) {
+    for (const name of ['portal', 'menu', 'loading', 'title', 'story', 'tutorial', 'mission', 'ending', 'spring-intro', 'summer-intro', 'later-intro']) {
       $('#' + name).hidden = name !== next;
     }
     $('#next').hidden = !['story', 'tutorial', 'mission'].includes(next);
@@ -225,6 +245,22 @@
       boatFacing = 1;
       boatArrival = 0;
       game.dataset.boatX = boatX.toFixed(1);
+    }
+    if (laterScenes.includes(next)) {
+      loadChapter(chapterIndex);
+      chapterBlend = null;
+      game.dataset.chapter = chapterIndex ? 'last' : 'autumn';
+      game.dataset.chapterStage = String(chapterStage + 1);
+      if (next === 'later-intro') {
+        const [heading, title, line] = later.chapters[chapterIndex].text;
+        $('#later-intro').dataset.chapter = String(chapterIndex);
+        $('#later-chapter').textContent = heading;
+        $('#later-title').textContent = title;
+        $('#later-line').textContent = line;
+      } else {
+        placeChapterPlayer(resumeX, resumeY);
+        updateCount();
+      }
     }
     $('#finger-light').hidden = true;
     $('#second-light').hidden = true;
@@ -280,7 +316,8 @@
   function characterAtlas() {
     const image = backgrounds.characters;
     if (!image) return null;
-    const season = scene === 'spring-playing' ? 'spring' : summerScenes.includes(scene) ? 'summer' : 'winter';
+    const season = scene === 'later-playing' ? (chapterIndex ? 'summer' : 'autumn') :
+      scene === 'spring-playing' ? 'spring' : summerScenes.includes(scene) ? 'summer' : 'winter';
     if (!characterAtlases[season]) {
       const atlas = document.createElement('canvas');
       atlas.width = image.width;
@@ -288,6 +325,7 @@
       const paint = atlas.getContext('2d');
       paint.filter = {
         spring: 'sepia(.26) hue-rotate(15deg) saturate(.78)',
+        autumn: 'sepia(.38) saturate(1.12) brightness(.94)',
         summer: 'grayscale(1) sepia(.76) hue-rotate(163deg) saturate(1.32) brightness(.87) contrast(.91)',
         winter: 'grayscale(1)'
       }[season];
@@ -561,8 +599,9 @@
   function updateCount() {
     const inSpring = scene === 'spring-playing';
     const inSummer = scene === 'summer-playing';
-    const leaves = inSummer ? summer.leafIds : inSpring ? spring.leafIds : level.embers.map((_, index) => index);
-    const picked = inSummer ? summerCollected : inSpring ? springCollected : collected;
+    const inLater = scene === 'later-playing';
+    const leaves = inLater ? laterLeafIds() : inSummer ? summer.leafIds : inSpring ? spring.leafIds : level.embers.map((_, index) => index);
+    const picked = inLater ? chapterLeaves : inSummer ? summerCollected : inSpring ? springCollected : collected;
     $('#count').innerHTML = `<span class="leaf-total">${picked.size} / ${leaves.length}</span><span class="leaf-slots" aria-hidden="true">${leaves.map(id => `<i class="${picked.has(id) ? 'found' : ''}"></i>`).join('')}</span>`;
   }
   function collectibleBurst(x, y) {
@@ -990,10 +1029,7 @@
       ctx.fillRect(0, 0, width, height);
     }
     if (boatArrival > 1.2) {
-      setScene('ending');
-      if (!springPreview && !summerPreview) {
-        try { localStorage.removeItem(SAVE_KEY); } catch { /* Optional storage. */ }
-      }
+      startChapter(0);
     }
   }
 
@@ -1017,8 +1053,134 @@
     ctx.restore();
   }
 
+  function laterLeafIds() {
+    return later.chapters[chapterIndex].stages.flatMap((stage, index) =>
+      stage.leaves.map((_, leaf) => summer.leafId(index, leaf)));
+  }
+
+  function startChapter(index) {
+    chapterIndex = index;
+    chapterStage = 0;
+    chapterLeaves.clear();
+    setScene('later-intro');
+  }
+
+  function placeChapterPlayer(x, y) {
+    const stage = later.chapters[chapterIndex].stages[chapterStage];
+    summer.place(hero, stage, x, Number.isFinite(y) ? y : undefined);
+    hero.face = 1;
+    summerJumpBuffer = 0;
+    summerGroundGrace = 0;
+    footstepDistance = 0;
+    companion.x = hero.x - 33;
+    companion.y = hero.y;
+    summerFocus = { x: hero.x, y: hero.y };
+  }
+
+  function updateChapter(dt) {
+    const chapter = later.chapters[chapterIndex];
+    const stage = chapter.stages[chapterStage];
+    if (!backgrounds[stage.image]) return;
+    const move = direction();
+    if (move) hero.face = move;
+    movement += (move - movement) * (1 - Math.exp(-dt * 16));
+    if (Math.abs(movement) < .005) movement = 0;
+    summerGroundGrace = hero.grounded ? .11 : Math.max(0, summerGroundGrace - dt);
+    if (summerJumpBuffer > 0 && summerGroundGrace > 0) {
+      hero.vy = later.jumpVelocity;
+      hero.grounded = false;
+      summerJumpBuffer = summerGroundGrace = 0;
+    } else summerJumpBuffer = Math.max(0, summerJumpBuffer - dt);
+    const { x, grounded } = hero;
+    spring.step(hero, movement, dt, stage);
+    playFootsteps(x, grounded, chapterIndex ? 'snow' : 'grass', 66);
+    characterStride += Math.abs(hero.x - x);
+    updateCompanion(dt, 34);
+    if (hero.y > summer.height + 24) placeChapterPlayer();
+    for (const [index, [lx, ly]] of stage.leaves.entries()) {
+      const id = summer.leafId(chapterStage, index);
+      if (chapterLeaves.has(id) || Math.hypot(hero.x - lx, hero.y - 24 - ly) > 38) continue;
+      chapterLeaves.add(id);
+      audio.leaf();
+      updateCount();
+      saveGame();
+    }
+    const ease = 1 - Math.exp(-dt * 6);
+    summerFocus.x += (hero.x - summerFocus.x) * ease;
+    summerFocus.y += (hero.y - summerFocus.y) * ease;
+    if (chapterBlend && (chapterBlend.remaining -= dt) <= 0) chapterBlend = null;
+    const canExit = stage.leaves.every((_, leaf) => chapterLeaves.has(summer.leafId(chapterStage, leaf)));
+    if (hero.grounded && hero.x >= stage.exit && canExit) {
+      const next = chapter.stages[chapterStage + 1];
+      if (next && backgrounds[next.image]) {
+        chapterBlend = { stage, focus: summerFocus, remaining: .65 };
+        chapterStage++;
+        game.dataset.chapterStage = String(chapterStage + 1);
+        placeChapterPlayer();
+        saveGame();
+      } else if (!next && chapterIndex === 0) startChapter(1);
+      else if (!next) {
+        setScene('ending');
+        if (!springPreview && !summerPreview && !laterPreview) {
+          try { localStorage.removeItem(SAVE_KEY); } catch { /* Optional storage. */ }
+        }
+      }
+    }
+    if (time - lastSave > 2) { saveGame(); lastSave = time; }
+  }
+
+  function drawChapterStage(stage, focus, actors) {
+    const image = backgrounds[stage.image];
+    if (!image) return;
+    let plate = chapterPlates.get(image);
+    if (!plate) {
+      plate = document.createElement('canvas');
+      plate.width = summer.width;
+      plate.height = summer.height;
+      const painter = plate.getContext('2d');
+      painter.drawImage(image, 0, 0, summer.width, summer.height);
+      for (const [x, y, w, h, sourceX] of stage.patches) {
+        summer.featherPatch(painter, image, [x, y, w, h], sourceX, 13);
+      }
+      chapterPlates.set(image, plate);
+    }
+    drawSummerImage(plate, [], focus.x, 1, () => {
+      if (!actors) return;
+      stage.leaves.forEach(([x, y], index) => {
+        if (!chapterLeaves.has(summer.leafId(chapterStage, index))) drawEmber(x, y, index);
+      });
+      drawTraveler(ctx, hero.x, hero.y, .61, Math.abs(movement) > .02, hero.face);
+      drawCat(ctx, companion.x, companion.y, companionIsMoving(), hero.face, .63);
+    }, focus.y);
+    if (chapterIndex && actors) drawSnow(.32);
+  }
+
+  function renderChapter(dt) {
+    const chapter = later.chapters[chapterIndex];
+    if (scene === 'later-intro') {
+      const image = backgrounds[chapter.intro];
+      if (!image) sceneAge = 0;
+      drawSummerImage(image, []);
+      if (chapterIndex && image) drawSnow(.24);
+      if (sceneAge > 8 && backgrounds[chapter.stages[0].image]) setScene('later-playing');
+      return;
+    }
+    accumulator += dt;
+    while (accumulator >= 1 / 120 && scene === 'later-playing') {
+      updateChapter(1 / 120);
+      accumulator -= 1 / 120;
+    }
+    if (scene !== 'later-playing') return;
+    drawChapterStage(chapter.stages[chapterStage], summerFocus, true);
+    if (chapterBlend) {
+      ctx.globalAlpha = chapterBlend.remaining / .65;
+      drawChapterStage(chapterBlend.stage, chapterBlend.focus, false);
+      ctx.globalAlpha = 1;
+    }
+  }
+
   function jumpCharacter() {
-    if (scene === 'summer-playing') summerJumpBuffer = .14;
+    if (scene === 'summer-playing' || scene === 'later-playing') summerJumpBuffer = .14;
     else if (scene === 'spring-playing') {
       if (hero.grounded) {
         hero.vy = -750;
@@ -1051,6 +1213,7 @@
     else if (scene === 'title') { if (sceneAge > 2) setScene('story'); }
     else if (scene === 'story') drawWinter();
     else if (summerScenes.includes(scene)) renderSummer(dt);
+    else if (laterScenes.includes(scene)) renderChapter(dt);
     else if (scene === 'spring-intro') {
       if(!backgrounds.spring1)sceneAge=0;
       drawSpringIntro(backgrounds.spring1);
@@ -1283,6 +1446,15 @@
     });
   }
   let summerLoading;
+  const chapterLoads = [];
+  function loadChapter(index) {
+    if (!chapterLoads[index]) {
+      const { intro, stages } = later.chapters[index];
+      chapterLoads[index] = Promise.all([intro, ...stages.map(stage => stage.image)]
+        .map(file => loadImage(file, `image/${file}`)));
+    }
+    return chapterLoads[index];
+  }
   function summerImage(index) {
     return backgrounds[`summer-${index}`];
   }
@@ -1304,6 +1476,7 @@
     if (springPreview) setScene('spring-intro');
   });
   if (summerPreview) setScene('summer-intro');
+  if (laterPreview) startChapter(preview === 'last' ? 1 : 0);
   // Never leave the loading bar permanently blocked by a font or asset request.
   setTimeout(() => { assetsReady = true; }, 6000);
   requestAnimationFrame(render);

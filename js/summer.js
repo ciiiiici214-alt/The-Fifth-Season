@@ -110,6 +110,8 @@
     const painter = lake.getContext('2d');
     painter.drawImage(image, 0, 0);
     featherPatch(painter, image, [184, 516, 247, 169], 628, 25);
+    featherPatch(painter, image, [434, 550, 80, 54], 648, 10);
+    featherPatch(painter, image, [555, 555, 66, 51], 688, 9);
 
     const hull = document.createElement('canvas');
     hull.width = 206;
@@ -146,5 +148,5 @@
   }
 
   root.FifthSeasonSummer = { width, height, stages, files, introStars, boatStars, jumpVelocity,
-    leafIds, leafId, place, groundAt, walkingPlate, boat, boatPlate, drawStars };
+    leafIds, leafId, place, groundAt, walkingPlate, featherPatch, boat, boatPlate, drawStars };
 })(globalThis);
