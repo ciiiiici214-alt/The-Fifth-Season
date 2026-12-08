@@ -283,7 +283,11 @@
       companion.x = hero.x - 55; companion.y = hero.y;
       updateCount();
     }
-    if (next === 'ending') stopCamera();
+    if (next === 'ending') {
+      stopCamera();
+      $('#ending').classList.remove('text-visible');
+      $('#restart').hidden = true;
+    }
     saveGame();
   }
 
@@ -479,10 +483,9 @@
   function ringGeometry() {
     return { x: width / 2, y: height / 2, radius: Math.min(width, height) * .27 };
   }
-  function drawPortal() {
+  function drawRing(x, y, radius, angle) {
     const image = backgrounds.ring;
-    const { x, y, radius } = ringGeometry();
-    ctx.save(); ctx.translate(x, y); ctx.rotate(displayRing);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
     if (image) {
       // Crop only the ring from the supplied black plate; keep its original lights.
       ctx.drawImage(image, image.width * .34, image.height * .205,
@@ -494,8 +497,25 @@
       }
     }
     ctx.restore();
+  }
+
+  function drawPortal() {
+    const { x, y, radius } = ringGeometry();
+    drawRing(x, y, radius, displayRing);
     const measured = Math.round(Math.min(1, ring.rotation / (Math.PI * 2)) * 100);
     if (measured !== lastDrawnRingProgress) { game.dataset.ringProgress = String(measured / 100); lastDrawnRingProgress = measured; }
+  }
+
+  function drawEnding() {
+    const progress = reducedMotion ? 1 : Math.min(1, sceneAge / 2.7);
+    const turn = progress * progress * (3 - 2 * progress);
+    const { x, y } = ringGeometry();
+    const radius = Math.min(width, height) * (.23 + .08 * (1 - turn));
+    drawRing(x, y, radius, -turn * 2 * Math.PI);
+    if (progress === 1 && !$('#ending').classList.contains('text-visible')) {
+      $('#ending').classList.add('text-visible');
+      $('#restart').hidden = false;
+    }
   }
   function drawMenu() {
     const image = backgrounds.menu;
@@ -1222,6 +1242,7 @@
     }
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, width, height);
     if (scene === 'portal') drawPortal();
+    else if (scene === 'ending') drawEnding();
     else if (scene === 'menu') drawMenu();
     else if (scene === 'loading') drawLoading(dt);
     else if (scene === 'title') { if (sceneAge > 2) setScene('story'); }

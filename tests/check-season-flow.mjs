@@ -213,4 +213,9 @@ for (const [chapterIndex, chapter] of later.chapters.entries()) {
   }
 }
 assert.equal(game.dataset.scene, 'ending');
+assert.equal(element('#ending').classList.contains('text-visible'), false);
+assert.equal(element('#restart').hidden, true);
+tick(2.8);
+assert.equal(element('#ending').classList.contains('text-visible'), true);
+assert.equal(element('#restart').hidden, false);
 console.log('PASS: summer through autumn and the final chapter, all leaf routes, and interactive boat');
