@@ -39,6 +39,14 @@ const runtime = vm.createContext({
   addEventListener: (type, callback) => listeners.set(type, callback),
   requestAnimationFrame: callback => frames.push(callback)
 });
+let onClaps;
+let microphoneStopped = 0;
+runtime.FifthSeasonClap = {
+  async listen(callback) {
+    onClaps = callback;
+    return () => { microphoneStopped++; };
+  }
+};
 for (const file of ['level', 'spring', 'spring-foliage', 'summer', 'final-chapters', 'interaction', 'audio', 'game']) {
   vm.runInContext(readFileSync(new URL(`../js/${file}.js`, import.meta.url), 'utf8'), runtime);
 }
@@ -55,10 +63,17 @@ assert.match(element('#count').innerHTML, /10 \/ 10/);
 key('ArrowRight');
 tick(.7);
 assert.equal(game.dataset.scene, 'spring-intro', 'Winter exit starts the spring chapter through normal Continue');
+assert.equal(element('#clap-control').hidden, false);
+await element('#clap-control').onclick();
+onClaps();
+assert.equal(game.dataset.scene, 'menu', 'Two microphone claps return to the menu');
+assert.equal(microphoneStopped, 1, 'The microphone closes when leaving the game');
+buttons[1].onclick();
+assert.equal(game.dataset.scene, 'spring-intro', 'Continue resumes after a clap exit');
 assert.equal(element('#spring-intro').classList.has('text-visible'), false);
 tick(5);
 assert.equal(element('#spring-intro').classList.has('text-visible'), true);
-tick(5);
+tick(5.1);
 assert.equal(game.dataset.scene, 'spring-playing');
 assert.match(element('#count').innerHTML, /0 \/ 8/);
 key('ArrowRight');

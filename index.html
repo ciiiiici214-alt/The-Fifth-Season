@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#000000">
   <title>The Fifth Season</title>
   <link rel="stylesheet" href="css/font.css">
-  <link rel="stylesheet" href="css/style.css?v=closing-ring">
+  <link rel="stylesheet" href="css/style.css?v=clap-feedback">
 </head>
 <body>
   <main id="game" data-scene="portal" aria-label="The Fifth Season">
@@ -38,7 +38,8 @@
       <p><span>Open your palm and tilt it left or right to walk.</span>
       <span>Hold your palm upright to stop. Point up to jump.</span>
       <span>Make a fist, then open your palm to continue.</span>
-      <span>Show a peace sign to skip to the next chapter. Clap twice to return to the menu.</span></p>
+      <span>Show a peace sign to skip to the next chapter.</span>
+      <span>Enable the microphone, then clap twice to return to the menu.</span></p>
     </section>
     <section id="mission" hidden><h1>Collect ten embers and reach the next season</h1></section>
     <section id="spring-intro" hidden>
@@ -70,7 +71,11 @@
     </section>
     <button id="next" hidden aria-label="Continue">→</button>
     <output id="count" hidden aria-label="Embers collected">0 / 10</output>
-    <button id="camera" aria-label="Enable hand gestures" title="开启手势摄像头：比耶进入下一章，双手击掌两下返回主页">
+    <button id="clap-control" hidden aria-pressed="false" aria-label="开启或关闭双击掌识别" title="开启麦克风，拍掌两下返回主页">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 11v1a6 6 0 0 0 12 0v-1m-6 7v3m-3 0h6"/></svg>
+    </button>
+    <output id="clap-status" hidden aria-live="polite"></output>
+    <button id="camera" aria-label="Enable hand gestures" title="开启手势摄像头：比耶进入下一章">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>
     </button>
     <div id="camera-panel" hidden>
@@ -90,9 +95,10 @@
   <script defer src="js/spring-foliage.js"></script>
   <script defer src="js/summer.js"></script>
   <script defer src="js/final-chapters.js?v=closing-ring"></script>
-  <script defer src="js/interaction.js?v=clap-return"></script>
+  <script defer src="js/interaction.js?v=clap-audio"></script>
   <script defer src="js/hand-tracker.js"></script>
   <script defer src="js/audio.js"></script>
-  <script defer src="js/game.js?v=chapter-skip"></script>
+  <script defer src="js/clap.js?v=clap-feedback"></script>
+  <script defer src="js/game.js?v=clap-feedback"></script>
 </body>
 </html>

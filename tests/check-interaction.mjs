@@ -58,14 +58,6 @@ function palm(x, fingers = 4) {
   for (let i = 0; i < fingers; i++) points[8 + i * 4] = { x: x + (i - 1) * .06, y: .42 };
   return points;
 }
-const apart = [palm(.27), palm(.73)];
-const together = [palm(.46), palm(.54)];
-assert.equal(gestures.update(together, 0, true), null, 'Simply holding two hands together cannot exit');
-gestures.update(apart, 100, true);
-assert.equal(gestures.update(together, 220, true), null);
-assert.equal(gestures.update(together, 400, true), null, 'One held clap counts once');
-gestures.update(apart, 500, true);
-assert.equal(gestures.update(together, 630, true), 'exit');
 const peace = [palm(.5, 2)];
 assert.equal(gestures.update(peace, 700, true), null);
 assert.equal(gestures.update(peace, 1000, true), 'skip');
@@ -76,17 +68,17 @@ gestures.update(peace, 1900, false);
 assert.equal(gestures.update(peace, 2260, false), null);
 gestures.update(peace, 2300, true);
 assert.equal(gestures.update(peace, 2650, true), 'skip');
-console.log('PASS: two separated claps exit and a held peace sign skips once.');
-gestures.reset();
-const near = [palm(.35), palm(.65)];
-for (const at of [0, 500]) {
-  assert.equal(gestures.update(apart, at, true), null);
-  assert.equal(gestures.update(near, at + 90, true), null);
-  assert.equal(gestures.update([palm(.51)], at + 180, true), at ? 'exit' : null);
-}
-gestures.reset();
-for (const at of [0, 500]) {
-  gestures.update(apart, at, true);
-  gestures.update(near, at + 90, true);
-  assert.equal(gestures.update([palm(.8)], at + 180, true), null, 'An unrelated hand loss cannot count as a clap');
+console.log('PASS: a held peace sign skips once.');
+
+await import('../js/clap.js');
+const { DoubleClap } = globalThis.FifthSeasonClap;
+const claps = new DoubleClap();
+assert.equal(claps.update(.18, .022, 100), false);
+assert.equal(claps.update(.16, .025, 130), false, 'A single clap tail is ignored');
+assert.equal(claps.update(.005, .002, 160), false);
+assert.equal(claps.update(.005, .002, 220), false);
+assert.equal(claps.update(.2, .024, 360), true, 'Two separate impulses exit');
+const music = new DoubleClap();
+for (let now = 0; now < 1000; now += 12) {
+  assert.equal(music.update(.045, .028, now), false, 'Sustained low-crest audio does not count');
 }

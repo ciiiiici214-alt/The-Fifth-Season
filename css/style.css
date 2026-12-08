@@ -36,6 +36,10 @@ h1, p { font-weight: 400; margin: 0; }
 #camera { position: absolute; right: 4%; bottom: 4%; width: 46px; height: 46px; opacity: .65; }
 #game[data-scene="story"] #camera, #game[data-scene="tutorial"] #camera, #game[data-scene="mission"] #camera { right: 9%; }
 #camera svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.2; }
+#clap-control { position: absolute; left: 4%; top: 4%; width: 44px; height: 44px; opacity: .65; }
+#clap-control:is(:hover, :focus-visible, [aria-pressed="true"]) { opacity: 1; }
+#clap-control svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; }
+#clap-status { position: absolute; left: calc(4% + 46px); top: calc(4% + 9px); max-width: 68vw; padding: 5px 8px; border-radius: 5px; background: #101825c9; color: #fff; font: 13px/1.4 system-ui, sans-serif; pointer-events: none; }
 #camera[aria-busy="true"] { animation: pulse 1s infinite alternate; }
 #camera[data-error="true"] { color: #ad6868; }
 #camera-panel { position: absolute; bottom: 12%; right: 4%; width: 160px; border: 1px solid #ffffff40; background: #111b; }
@@ -109,8 +113,14 @@ video { width: 100%; display: block; transform: scaleX(-1); opacity: .7; }
 #spring-intro>div { position:absolute;top:35%;width:100%;font-size:clamp(18px,1.8vw,26px); }
 #spring-intro>div p+p { margin-top:45px; }
 #spring-intro .spring-caption { position:absolute;bottom:3%;width:100%;color:white;font-size:clamp(15px,1.5vw,22px); }
-#spring-intro>* { opacity:0;transition:opacity .75s; }
-#spring-intro.text-visible>* { opacity:1; }
+#spring-intro h1, #spring-intro p { opacity: 0; transition: opacity .75s ease; }
+#spring-intro.text-visible :is(h1, p) { opacity: 1; }
+#spring-intro.text-visible > div p:first-child { transition-delay: .8s; }
+#spring-intro.text-visible > div p + p { transition-delay: 1.6s; }
+#spring-intro.text-visible .spring-caption { transition-delay: 2.4s; }
+@media (prefers-reduced-motion: reduce) {
+  #spring-intro :is(h1, p) { transition-duration: .1s; }
+}
 #spring-stage-title { position:absolute;top:4%;width:100%;text-align:center;color:#363c26; }
 #spring-stage-title h1 { font-size:clamp(24px,3vw,38px);animation:fade-in .8s both; }
 
@@ -134,8 +144,8 @@ video { width: 100%; display: block; transform: scaleX(-1); opacity: .7; }
 #later-intro > div p + p { margin-top: 4vh; animation-delay: 2.9s; }
 .later-caption { position: absolute; bottom: 4%; left: 8%; right: 8%; font-size: clamp(14px, 1.4vw, 21px); animation: fade-in 1.2s 4s both; }
 #later-intro[data-chapter="1"] .later-caption { color: #293754; text-shadow: 0 1px 6px #fff; }
-@media (prefers-reduced-motion: reduce) { #later-intro h1, #later-intro p { animation-duration: .1s; animation-delay: 0s; } }
+@media (prefers-reduced-motion: reduce) { #later-intro h1, #later-intro p { animation-duration: .1s; } }
 #game[data-scene="summer-boat"] #touch [data-key="Space"] { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  #summer-intro h1, #summer-intro p { animation-duration: .1s; animation-delay: 0s; }
+  #summer-intro h1, #summer-intro p { animation-duration: .1s; }
 }

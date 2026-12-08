@@ -196,6 +196,8 @@
     handDirection = 0;
     movement = 0; hoverCandidate = null;
     game.dataset.scene = next;
+    $('#clap-control').hidden = !canClapIn(next);
+    if (!canClapIn(next)) stopClapListening();
     summerBlend = null;
     for (const name of ['portal', 'menu', 'loading', 'title', 'story', 'tutorial', 'mission', 'ending', 'spring-intro', 'summer-intro', 'later-intro']) {
       $('#' + name).hidden = name !== next;
@@ -1139,6 +1141,11 @@
     setScene('menu');
   }
 
+  function canClapIn(current) {
+    return playableScenes.includes(current) || ['story', 'tutorial', 'mission', 'spring-intro',
+      'summer-intro', 'summer-board', 'summer-boat', 'later-intro'].includes(current);
+  }
+
   function placeChapterPlayer(x, y) {
     const stage = later.chapters[chapterIndex].stages[chapterStage];
     summer.place(hero, stage, x, Number.isFinite(y) ? y : undefined);
@@ -1374,7 +1381,7 @@
     stream = null;
     $('#video').srcObject = null;
     $('#camera-panel').hidden = true;
-    $('#camera').title = '开启手势摄像头：比耶进入下一章，双手击掌两下返回主页';
+    $('#camera').title = '开启手势摄像头：比耶进入下一章';
     handDirection = 0;
     handWasPointing = false;
     $('#finger-light').hidden = true; $('#second-light').hidden = true;
@@ -1440,13 +1447,11 @@
         if (!stream || generation !== cameraGeneration) return;
         const p = hands[0];
         const canSkip = playableScenes.includes(scene) || scene === 'summer-boat';
-        const inGame = canSkip || ['story', 'tutorial', 'mission', 'spring-intro', 'summer-intro', 'later-intro'].includes(scene);
-        const action = levelGestures.update(inGame && !document.hidden ? hands : [], now, canSkip);
+        const action = levelGestures.update(canSkip && !document.hidden ? hands : [], now, canSkip);
         if (action) {
           handDirection = 0;
           handWasPointing = false;
-          if (action === 'exit') exitToMenu();
-          else skipChapter();
+          skipChapter();
           if (stream) requestAnimationFrame(detectHands);
           return;
         }
@@ -1507,7 +1512,60 @@
     }
     requestAnimationFrame(detectHands);
   }
-  addEventListener('pagehide', () => { saveGame(); stopCamera(); });
+  let stopMicrophone;
+  let micGeneration = 0;
+  const micButton = $('#clap-control');
+  const micStatus = $('#clap-status');
+
+  function showMicStatus(message) {
+    micStatus.textContent = message;
+    micStatus.hidden = !message;
+  }
+
+  function stopClapListening() {
+    micGeneration++;
+    stopMicrophone?.();
+    stopMicrophone = null;
+    micButton.disabled = false;
+    micButton.setAttribute('aria-pressed', 'false');
+    micButton.title = '开启麦克风，拍掌两下返回主页';
+    showMicStatus('');
+  }
+
+  micButton.onclick = async () => {
+    if (stopMicrophone) { stopClapListening(); return; }
+    const generation = ++micGeneration;
+    micButton.disabled = true;
+    showMicStatus('正在请求麦克风权限…');
+    try {
+      const stop = await globalThis.FifthSeasonClap.listen(() => {
+        if (generation === micGeneration && canClapIn(scene)) exitToMenu();
+      }, state => {
+        if (generation !== micGeneration) return;
+        if (state === 'ended') {
+          stopClapListening();
+          showMicStatus('麦克风已断开，点击重试');
+        } else showMicStatus(state === 'first' ? '已听到 1 / 2 次，请再拍一下' : '正在监听拍掌声');
+      });
+      if (generation !== micGeneration) { stop(); return; }
+      stopMicrophone = stop;
+      micButton.setAttribute('aria-pressed', 'true');
+      micButton.title = '麦克风已开启。拍掌两下返回主页，点击关闭';
+      showMicStatus('正在监听拍掌声');
+    } catch (error) {
+      if (generation !== micGeneration) return;
+      const messages = {
+        NotAllowedError: '麦克风权限未开启，请在浏览器的站点权限中允许',
+        NotFoundError: '未找到麦克风，请连接后重试',
+        NotReadableError: '无法读取麦克风，请检查系统设置或关闭占用麦克风的应用',
+        NotSupportedError: '此页面无法使用麦克风，请用 HTTPS 或 localhost 打开'
+      };
+      showMicStatus(messages[error.name] || '麦克风未能启动，请点击重试');
+    } finally {
+      if (generation === micGeneration) micButton.disabled = false;
+    }
+  };
+  addEventListener('pagehide', () => { saveGame(); stopCamera(); stopClapListening(); });
 
   function loadImage(name, path) {
     return new Promise(resolve => {

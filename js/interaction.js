@@ -73,46 +73,11 @@
   class LevelGestures {
     constructor() { this.reset(); }
     reset() {
-      this.separated = false;
-      this.nearHands = null;
-      this.lastClap = null;
       this.victorySince = null;
       this.victoryLatched = false;
       this.releaseSince = null;
     }
     update(hands, now, canSkip) {
-      if (this.lastClap !== null && now - this.lastClap > 1800) this.lastClap = null;
-      let contact = false;
-      if (hands.length === 2) {
-        const [a, b] = hands;
-        const distance = Math.hypot(a[9].x - b[9].x, a[9].y - b[9].y);
-        const scale = Math.max(.025, (palmSize(a) + palmSize(b)) / 2);
-        if (distance >= scale * 2.1) this.separated = true;
-        contact = distance <= scale * 1.35;
-        // A palm can hide behind the other at contact, particularly on the slower tracker.
-        if (this.separated && distance <= scale * 3) {
-          this.nearHands = { x: (a[9].x + b[9].x) / 2, y: (a[9].y + b[9].y) / 2, scale, at: now };
-        } else this.nearHands = null;
-      } else {
-        const near = this.nearHands;
-        if (hands.length === 1 && near && now - near.at <= 240) {
-          const palm = hands[0][9];
-          contact = Math.hypot(palm.x - near.x, palm.y - near.y) <= near.scale * .85;
-        }
-        this.separated = false;
-        this.nearHands = null;
-      }
-
-      if (contact && (hands.length === 1 || this.separated)) {
-        this.separated = false;
-        this.nearHands = null;
-        if (this.lastClap === null) this.lastClap = now;
-        else if (now - this.lastClap >= 130) {
-          this.lastClap = null;
-          return 'exit';
-        }
-      }
-
       const victory = canSkip && hands.length === 1 && isVictory(hands[0]);
       if (victory) {
         this.releaseSince = null;
