@@ -22,9 +22,9 @@ HTML、CSS、JavaScript 分开保存，使用用户提供的 Palmetto 字体和�
 
 高 DPI 画布限制像素总量，菜单与森林预缩放缓存，仅绘制视野内树叶；减少雪粒和 DOM 更新。圆环与光标在动画帧内插值，角色与猫使用用户模型图清理出的透明精灵。加载细线宽度为桌面 48%、最大 640px，进度平滑变化。
 
-角色素材与清理提示词见 [assets/prompts.md](assets/prompts.md)。画面反馈参考 [Neva 官方介绍](https://neva.game/) 的克制 UI 与旅途氛围，未复制其游戏素材。
+角色素材与清理提示词见 [image/game/prompts.md](image/game/prompts.md)。画面反馈参考 [Neva 官方介绍](https://neva.game/) 的克制 UI 与旅途氛围，未复制其游戏素材。
 
-入口是 `index.html`。`css/` 存放界面样式和字体。`js/game.js` 管理主流程，`js/level.js`、`js/spring.js` 分别存放冬季和春季关卡，`js/spring-foliage.js` 管理春季浮叶，`js/interaction.js` 和 `js/hand-tracker.js` 负责手势。`assets/` 是游戏使用的素材，`image/` 可存放设计原图，`tests/` 存放验证脚本。
+入口是 `index.html`。`css/` 存放界面样式和字体。`js/game.js` 管理主流程，`js/level.js`、`js/spring.js` 分别存放冬季和春季关卡，`js/spring-foliage.js` 管理春季浮叶，`js/interaction.js` 和 `js/hand-tracker.js` 负责手势。`image/game/` 存放处理后的游戏画面，`audio/` 存放脚步声片段，`vendor/mediapipe/` 存放手势识别组件，`image/` 可存放设计原图，`tests/` 存放验证脚本。
 
 `css/font.css` 内嵌原始 PALMETTOV0.4TEST-REGULAR.OTF，支持直接打开 HTML。`node build.mjs` 重新生成字体 CSS 并复制完整静态游戏到 `dist/`。
 
@@ -50,4 +50,4 @@ GitHub 为 origin 指向的仓库。Cloudflare 按用户最新要求暂缓。本
 
 正常游玩从 http://127.0.0.1:5173/ 进入。只看春季可以打开 http://127.0.0.1:5173/?chapter=spring 。春季直达预览不覆盖存档。验证命令为 `node tests/check-spring.mjs` 和 `node tests/check-season-flow.mjs`。
 
-素材位于 assets/spring：spring1 直接使用 image/Spring1.png；spring2–spring6 使用内置 imagegen 从对应参考图清理已有旅人、猫、文字和道具以避免重影，提示词记录在 assets/spring/prompts.md。
+素材位于 image/game/spring：spring1 直接使用 image/Spring1.png；spring2–spring6 使用内置 imagegen 从对应参考图清理已有旅人、猫、文字和道具以避免重影，提示词记录在 image/game/spring/prompts.md。

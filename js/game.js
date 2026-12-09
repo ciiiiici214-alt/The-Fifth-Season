@@ -1628,7 +1628,7 @@
       const image = new Image();
       image.onload = () => { backgrounds[name] = image; resolve(); };
       image.onerror = () => { console.error('Missing background:', name); resolve(); };
-      const local = path || (name.startsWith('spring') ? `assets/spring/${name}.webp` : `assets/${name}.webp`);
+      const local = path || (name.startsWith('spring') ? `image/game/spring/${name}.webp` : `image/game/${name}.webp`);
       const remote = path && globalThis.FifthSeasonImageLibrary[decodeURIComponent(path.slice('image/'.length))];
       if (remote) {
         image.crossOrigin = 'anonymous';

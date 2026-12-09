@@ -3,7 +3,7 @@ const font = await readFile('PALMETTOV0.4TEST-REGULAR.OTF');
 await writeFile('css/font.css', `/* Exact supplied PALMETTOV0.4TEST-REGULAR.OTF, embedded for file:// support. */\n@font-face { font-family: 'Palmetto'; src: url('data:font/otf;base64,${font.toString('base64')}') format('opentype'); font-weight: 400; font-style: normal; font-display: block; }\n`);
 await mkdir('dist',{recursive:true});
 await copyFile('index.html', 'dist/index.html');
-for (const directory of ['css', 'js', 'assets']) {
+for (const directory of ['css', 'js', 'vendor', 'audio', 'image/game']) {
   await cp(directory, `dist/${directory}`, { recursive: true });
 }
 await mkdir('dist/image', { recursive: true });

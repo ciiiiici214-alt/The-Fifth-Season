@@ -17,7 +17,7 @@
       music = new root.Audio();
       for (const [src, type] of [
         ['https://res.cloudinary.com/rhpuueep/video/upload/v1796803253/%E8%83%8C%E6%99%AF%E9%9F%B3%E4%B9%90.mp3', 'audio/mpeg'],
-        ['assets/background-music.m4a', 'audio/mp4']
+        ['audio/background-music.m4a', 'audio/mp4']
       ]) {
         const source = document.createElement('source');
         source.src = src;
@@ -74,7 +74,7 @@
         const samples = noiseBuffer.getChannelData(0);
         for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
         grassSteps = [1, 2, 3].map(index => {
-          const sample = new Audio(`assets/grass-step-${index}.wav`);
+          const sample = new Audio(`audio/grass-step-${index}.wav`);
           sample.preload = 'auto';
           sample.volume = .48;
           return sample;

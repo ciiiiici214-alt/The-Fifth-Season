@@ -27,7 +27,7 @@
   }
   async function create(baseURL = document.baseURI) {
     let worker;
-    const base = new URL('assets/mediapipe/', baseURL).href;
+    const base = new URL('vendor/mediapipe/', baseURL).href;
     try {
       const url = URL.createObjectURL(new Blob([`(${workerMain.toString()})();`], { type: 'text/javascript' }));
       // MediaPipe's WASM loader uses importScripts: use a classic worker.

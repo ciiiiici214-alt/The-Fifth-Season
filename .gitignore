@@ -4,3 +4,6 @@ dist/
 .env
 .dev.vars
 /tmp/
+
+/assets/
+/*.[mM][pP]3
