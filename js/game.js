@@ -1628,7 +1628,18 @@
       const image = new Image();
       image.onload = () => { backgrounds[name] = image; resolve(); };
       image.onerror = () => { console.error('Missing background:', name); resolve(); };
-      image.src = path || (name.startsWith('spring') ? `assets/spring/${name}.png` : `assets/${name}.png`);
+      const local = path || (name.startsWith('spring') ? `assets/spring/${name}.webp` : `assets/${name}.webp`);
+      const remote = path && globalThis.FifthSeasonImageLibrary[decodeURIComponent(path.slice('image/'.length))];
+      if (remote) {
+        image.crossOrigin = 'anonymous';
+        const onMissing = image.onerror;
+        image.onerror = () => {
+          image.onerror = onMissing;
+          image.removeAttribute('crossorigin');
+          image.src = local;
+        };
+      }
+      image.src = remote || local;
     });
   }
   let summerLoading;
@@ -1654,7 +1665,7 @@
   }).catch(() => { game.dataset.fontLoaded = 'false'; });
   Promise.all([loadImage('forest'), loadImage('winter'), loadImage('ring'), loadImage('menu'), loadImage('characters'), fontReady]).then(() => { assetsReady = true; });
   const springArt = globalThis.FifthSeasonSpringFoliage;
-  Promise.all([loadImage('spring1'), ...spring.tiles.map(async tile => {
+  Promise.all([loadImage('spring1', 'image/Spring1.webp'), ...spring.tiles.map(async tile => {
     await loadImage(tile.stage.image);
     const image = backgrounds[tile.stage.image];
     if (image) springArt.prepareLandscape(image, tile, spring.tileWidth, spring.tileHeight, spring.overlap);

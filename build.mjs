@@ -7,9 +7,8 @@ for (const directory of ['css', 'js', 'assets']) {
   await cp(directory, `dist/${directory}`, { recursive: true });
 }
 await mkdir('dist/image', { recursive: true });
-await import('./js/final-chapters.js');
-for (const file of ['summer1.png', 'summer2.png', 'summer3.png', 'summer 4.png', 'summer 5.png', 'summer6.png',
-  ...globalThis.FifthSeasonFinalChapters.files]) {
+await import('./js/image-library.js');
+for (const file of Object.keys(globalThis.FifthSeasonImageLibrary)) {
   await copyFile(`image/${file}`, `dist/image/${file}`);
 }
 console.log('Built static game in dist/');

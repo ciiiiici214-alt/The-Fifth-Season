@@ -41,7 +41,7 @@
     }
   ].map(stage => ({ speed: 142, gravity: 970, ...stage }));
   const leafIds = stages.flatMap((stage, index) => stage.leaves.map((_, leaf) => leafId(index, leaf)));
-  const files = ['summer1.png', 'summer2.png', 'summer3.png', 'summer 4.png', 'summer 5.png', 'summer6.png'];
+  const files = ['summer1.webp', 'summer2.webp', 'summer3.webp', 'summer 4.webp', 'summer 5.webp', 'summer6.webp'];
   const introStars = [[49, 51], [90, 157], [244, 94], [321, 241], [451, 52], [536, 164],
     [695, 90], [758, 226], [858, 113], [975, 69], [1065, 197], [1151, 45], [1212, 134],
     [159, 325], [382, 361], [592, 279], [774, 378], [1064, 326], [1196, 281]];

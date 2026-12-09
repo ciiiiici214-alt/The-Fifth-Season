@@ -47,7 +47,7 @@ runtime.FifthSeasonClap = {
     return () => { microphoneStopped++; };
   }
 };
-for (const file of ['level', 'spring', 'spring-foliage', 'summer', 'final-chapters', 'autumn-mechanisms', 'interaction', 'audio', 'game']) {
+for (const file of ['image-library', 'level', 'spring', 'spring-foliage', 'summer', 'final-chapters', 'autumn-mechanisms', 'interaction', 'audio', 'game']) {
   vm.runInContext(readFileSync(new URL(`../js/${file}.js`, import.meta.url), 'utf8'), runtime);
 }
 let time = 0;
